@@ -99,8 +99,7 @@ function FooterCol({
         {links.map((l) => (
           <li key={l.to}>
             <Link
-              // @ts-expect-error dynamic route strings across route table
-              to={l.to}
+              to={l.to as never}
               className="text-sm text-neutral-400 transition-colors hover:text-foreground"
             >
               {l.label}
