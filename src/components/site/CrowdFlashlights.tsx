@@ -60,6 +60,23 @@ function CrowdSilhouette() {
     return d;
   }, []);
 
+  // Deterministic sparkle positions on the silhouette
+  const sparkles = useMemo(() => {
+    let seed = 991;
+    const rand = () => {
+      seed = (seed * 9301 + 49297) % 233280;
+      return seed / 233280;
+    };
+    return Array.from({ length: 36 }).map(() => ({
+      cx: rand() * 1600,
+      cy: 30 + rand() * 160,
+      r: 0.6 + rand() * 1.2,
+      delay: rand() * 5,
+      duration: 2 + rand() * 3,
+      gold: rand() > 0.6,
+    }));
+  }, []);
+
   return (
     <svg
       viewBox="0 0 1600 200"
@@ -67,10 +84,32 @@ function CrowdSilhouette() {
       className="absolute inset-x-0 bottom-0 h-[70%] w-full"
       aria-hidden="true"
     >
+      <defs>
+        <clipPath id="crowd-clip">
+          <path d={path} />
+        </clipPath>
+      </defs>
       <path d={path} fill="#000" />
+      <g clipPath="url(#crowd-clip)" style={{ mixBlendMode: "screen" }}>
+        {sparkles.map((s, i) => (
+          <circle
+            key={i}
+            cx={s.cx}
+            cy={s.cy}
+            r={s.r}
+            fill={s.gold ? "#f5d97a" : "#ffffff"}
+            style={{
+              filter: `drop-shadow(0 0 ${s.r * 2}px ${s.gold ? "rgba(212,175,55,0.9)" : "rgba(255,255,255,0.9)"})`,
+              animation: `sparkle-twinkle ${s.duration}s ease-in-out ${s.delay}s infinite`,
+              transformOrigin: `${s.cx}px ${s.cy}px`,
+            }}
+          />
+        ))}
+      </g>
     </svg>
   );
 }
+
 
 export function CrowdFlashlights() {
   const lights = useMemo(() => makeLights(28), []);
