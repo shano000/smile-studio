@@ -1,9 +1,18 @@
 import { Link } from "@tanstack/react-router";
+import { CrowdFlashlights } from "@/components/site/CrowdFlashlights";
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-border bg-[#050505] px-6 py-20">
-      <div className="mx-auto max-w-[1600px]">
+    <footer className="sparkle-layer relative border-t border-border bg-[#050505]">
+      <CrowdFlashlights />
+      <div
+        className="h-px w-full"
+        style={{
+          background:
+            "linear-gradient(to right, transparent, rgba(212,175,55,0.5), transparent)",
+        }}
+      />
+      <div className="relative z-10 mx-auto max-w-[1600px] px-6 py-20">
         <div className="flex flex-col justify-between gap-12 md:flex-row md:items-start">
           <div className="max-w-md space-y-4">
             <p className="font-display text-5xl tracking-tighter">WAYS XDADON</p>
