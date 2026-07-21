@@ -14,6 +14,7 @@ import { Route as ProcessRouteImport } from './routes/process'
 import { Route as MaterialsRouteImport } from './routes/materials'
 import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as FaqRouteImport } from './routes/faq'
+import { Route as CustomizeRouteImport } from './routes/customize'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as CareRouteImport } from './routes/care'
 import { Route as BookRouteImport } from './routes/book'
@@ -43,6 +44,11 @@ const GalleryRoute = GalleryRouteImport.update({
 const FaqRoute = FaqRouteImport.update({
   id: '/faq',
   path: '/faq',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CustomizeRoute = CustomizeRouteImport.update({
+  id: '/customize',
+  path: '/customize',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ContactRoute = ContactRouteImport.update({
@@ -77,6 +83,7 @@ export interface FileRoutesByFullPath {
   '/book': typeof BookRoute
   '/care': typeof CareRoute
   '/contact': typeof ContactRoute
+  '/customize': typeof CustomizeRoute
   '/faq': typeof FaqRoute
   '/gallery': typeof GalleryRoute
   '/materials': typeof MaterialsRoute
@@ -89,6 +96,7 @@ export interface FileRoutesByTo {
   '/book': typeof BookRoute
   '/care': typeof CareRoute
   '/contact': typeof ContactRoute
+  '/customize': typeof CustomizeRoute
   '/faq': typeof FaqRoute
   '/gallery': typeof GalleryRoute
   '/materials': typeof MaterialsRoute
@@ -102,6 +110,7 @@ export interface FileRoutesById {
   '/book': typeof BookRoute
   '/care': typeof CareRoute
   '/contact': typeof ContactRoute
+  '/customize': typeof CustomizeRoute
   '/faq': typeof FaqRoute
   '/gallery': typeof GalleryRoute
   '/materials': typeof MaterialsRoute
@@ -116,6 +125,7 @@ export interface FileRouteTypes {
     | '/book'
     | '/care'
     | '/contact'
+    | '/customize'
     | '/faq'
     | '/gallery'
     | '/materials'
@@ -128,6 +138,7 @@ export interface FileRouteTypes {
     | '/book'
     | '/care'
     | '/contact'
+    | '/customize'
     | '/faq'
     | '/gallery'
     | '/materials'
@@ -140,6 +151,7 @@ export interface FileRouteTypes {
     | '/book'
     | '/care'
     | '/contact'
+    | '/customize'
     | '/faq'
     | '/gallery'
     | '/materials'
@@ -153,6 +165,7 @@ export interface RootRouteChildren {
   BookRoute: typeof BookRoute
   CareRoute: typeof CareRoute
   ContactRoute: typeof ContactRoute
+  CustomizeRoute: typeof CustomizeRoute
   FaqRoute: typeof FaqRoute
   GalleryRoute: typeof GalleryRoute
   MaterialsRoute: typeof MaterialsRoute
@@ -195,6 +208,13 @@ declare module '@tanstack/react-router' {
       path: '/faq'
       fullPath: '/faq'
       preLoaderRoute: typeof FaqRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/customize': {
+      id: '/customize'
+      path: '/customize'
+      fullPath: '/customize'
+      preLoaderRoute: typeof CustomizeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/contact': {
@@ -241,6 +261,7 @@ const rootRouteChildren: RootRouteChildren = {
   BookRoute: BookRoute,
   CareRoute: CareRoute,
   ContactRoute: ContactRoute,
+  CustomizeRoute: CustomizeRoute,
   FaqRoute: FaqRoute,
   GalleryRoute: GalleryRoute,
   MaterialsRoute: MaterialsRoute,
