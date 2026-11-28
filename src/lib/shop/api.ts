@@ -109,7 +109,7 @@ export const checkoutCart = createServerFn({ method: "POST" })
     }
   });
 
-const materialKey = z.enum(["silver", "dental", "10k", "14k"]);
+const materialKey = z.enum(["silver", "dental", "10k", "14k", "rose"]);
 const finishKey = z.enum(["polish", "matte", "diamond-cut", "two-tone", "open-face", "fangs", "drip", "honeycomb", "lettering", "gem-set"]);
 
 export const checkoutCustom = createServerFn({ method: "POST" })
@@ -335,7 +335,7 @@ const finSchema = z.object({ name: required(60), addon: money, active: z.boolean
 export const adminSavePricing = createServerFn({ method: "POST" })
   .validator(
     z.object({
-      materials: z.object({ silver: matSchema, dental: matSchema, "10k": matSchema, "14k": matSchema }),
+      materials: z.object({ silver: matSchema, dental: matSchema, "10k": matSchema, "14k": matSchema, rose: matSchema }),
       finishes: z.record(finishKey, finSchema),
       impressionKitFee: money,
     }),

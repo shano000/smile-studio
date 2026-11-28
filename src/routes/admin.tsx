@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { StatusPill, statusTone } from "@/components/shop/ui";
 import { STYLE_3D_OPTIONS } from "@/components/shop/ProductModel.options";
 import { DAY_NAMES, formatDate, formatTime } from "@/lib/i18n";
+import { ThemeToggle } from "@/lib/theme";
 import {
   adminBooking,
   adminDeleteProduct,
@@ -164,6 +165,7 @@ function Dashboard() {
             <span className="chip">Owner</span>
           </div>
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <a href="/" target="_blank" rel="noreferrer" className="chip hover:border-accent">
               View site ↗
             </a>

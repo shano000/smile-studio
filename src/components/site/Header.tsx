@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { LanguageSwitcher, useI18n } from "@/lib/i18n";
+import { ThemeToggle } from "@/lib/theme";
 import { useCart, useCatalog } from "@/lib/shop/cart";
 import type { Key } from "@/lib/i18n/en";
 
@@ -71,6 +72,7 @@ export function SiteHeader() {
               <div className="hidden sm:block">
                 <LanguageSwitcher compact />
               </div>
+              <ThemeToggle className="!size-10" />
               <button
                 type="button"
                 onClick={() => setCartOpen(true)}

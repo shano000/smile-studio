@@ -6,6 +6,7 @@ import { GrillzPreview } from "@/components/customize/GrillzPreview";
 import { ToothPicker } from "@/components/customize/ToothPicker";
 import { ErrorNote, Field, Honeypot } from "@/components/shop/ui";
 import { MATERIAL_META, useOrder, type Placement, type Impression } from "@/lib/order-store";
+import { PRESETS } from "@/components/customize/dental/anatomy";
 import { useI18n } from "@/lib/i18n";
 import type { Key } from "@/lib/i18n/en";
 import { checkoutCustom } from "@/lib/shop/api";
@@ -69,6 +70,7 @@ function CustomizePage() {
           <div className="mx-auto grid max-w-[1500px] gap-8 lg:grid-cols-[1.1fr_1fr]">
             <div className="min-h-[420px] lg:sticky lg:top-24 lg:h-[calc(100vh-8rem)] lg:self-start">
               <GrillzPreview />
+              <p className="mt-2 px-1 text-[10px] leading-relaxed text-neutral-500">{t("custom.previewNote")}</p>
               {est ? (
                 <div className="surface mt-3 flex items-center justify-between px-5 py-3 text-sm">
                   <span className="text-neutral-400">{t("custom.estimate")}</span>
@@ -164,7 +166,7 @@ function StepNav() {
 }
 
 const option = (active: boolean) =>
-  `surface w-full p-5 text-left transition-colors ${active ? "!border-accent bg-accent/[0.06]" : "hover:!border-white/25"}`;
+  `surface w-full p-5 text-left transition-colors ${active ? "!border-accent bg-accent/[0.06]" : "hover:!border-accent/50"}`;
 
 const PLACEMENTS: { id: Placement; title: string; sub: string }[] = [
   { id: "single", title: "Single Tooth", sub: "One statement piece." },
@@ -178,12 +180,16 @@ function PlacementStep() {
   const { t } = useI18n();
   const value = useOrder((s) => s.placement);
   const set = useOrder((s) => s.set);
+  const choose = (id: Placement) => {
+    const preset = { single: PRESETS.single, top: PRESETS.top6, bottom: PRESETS.bottom6, full: PRESETS.full6, custom: null }[id];
+    set(preset ? { placement: id, teeth: [...preset] } : { placement: id });
+  };
   return (
     <div>
       <StepHeader n={1} title={t("custom.step.placement")} />
       <div className="grid gap-3 sm:grid-cols-2">
         {PLACEMENTS.map((p) => (
-          <button type="button" key={p.id} onClick={() => set({ placement: p.id })} className={option(value === p.id)}>
+          <button type="button" key={p.id} onClick={() => choose(p.id)} className={option(value === p.id)}>
             <p className="font-display text-2xl tracking-tight">{p.title}</p>
             <p className="mt-1 text-sm text-neutral-400">{p.sub}</p>
           </button>
@@ -218,7 +224,7 @@ function MaterialStep() {
           const m = pricing.materials[k];
           return (
             <button key={k} type="button" onClick={() => set({ material: k })} className={`${option(value === k)} flex items-center gap-4`}>
-              <span className="size-14 shrink-0 rounded-full ring-1 ring-white/20" style={{ background: `radial-gradient(circle at 30% 30%, #fff, ${MATERIAL_META[k].color})` }} />
+              <span className="size-14 shrink-0 rounded-full ring-1 ring-white/20" style={{ background: `radial-gradient(circle at 32% 28%, #fff 0%, ${MATERIAL_META[k]?.swatch ?? "#d4af37"} 48%, rgba(0,0,0,.3) 100%)` }} />
               <span>
                 <span className="block font-display text-2xl tracking-tight">{m.name}</span>
                 <span className="mt-1 block text-xs text-neutral-500">
@@ -355,7 +361,14 @@ function ReviewStep() {
     try {
       const res = await checkoutCustom({
         data: {
-          design: { placement: s.placement, teeth: s.teeth, material: s.material, finish: s.finish, impression: s.impression, notes: s.customNotes },
+          design: {
+            placement: s.placement,
+            teeth: s.teeth,
+            material: s.material,
+            finish: s.finish,
+            impression: s.impression,
+            notes: [s.customNotes, s.finish === "lettering" && s.engraving.trim() ? `Lettering: ${s.engraving.trim()}` : ""].filter(Boolean).join("\n"),
+          },
           contact: s.contact,
           lang,
           website: hp || undefined,

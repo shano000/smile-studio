@@ -107,7 +107,7 @@ function HomePage() {
       </section>
 
       {/* Live 3D studio */}
-      <section className="border-y border-border bg-[#070707]">
+      <section className="border-y border-border bg-[var(--stage)]">
         <div className="mx-auto grid max-w-[1400px] items-center gap-10 px-6 py-20 lg:grid-cols-2">
           <div className="h-[420px] overflow-hidden rounded-3xl md:h-[520px]">
             <GrillzPreview />

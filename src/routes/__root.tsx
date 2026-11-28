@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { I18nProvider, detectLang } from "../lib/i18n";
+import { ThemeProvider, detectTheme } from "../lib/theme";
 import { fetchCatalog } from "../lib/shop/api";
 import { useCart } from "../lib/shop/cart";
 import { CartDrawer } from "../components/shop/CartDrawer";
@@ -74,7 +75,7 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  beforeLoad: () => ({ lang: detectLang() }),
+  beforeLoad: () => ({ lang: detectLang(), theme: detectTheme() }),
   loader: async () => ({ catalog: await fetchCatalog() }),
   staleTime: 30_000,
   head: () => ({
@@ -120,9 +121,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
-  const { lang } = Route.useRouteContext();
+  const { lang, theme } = Route.useRouteContext();
   return (
-    <html lang={lang} className="dark">
+    <html lang={lang} className={theme} style={{ colorScheme: theme }} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
@@ -135,7 +136,7 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
-  const { queryClient, lang } = Route.useRouteContext();
+  const { queryClient, lang, theme } = Route.useRouteContext();
   useEffect(() => {
     void useCart.persist.rehydrate();
   }, []);
@@ -143,8 +144,10 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider initial={lang}>
-        <Outlet />
-        <CartDrawer />
+        <ThemeProvider initial={theme}>
+          <Outlet />
+          <CartDrawer />
+        </ThemeProvider>
       </I18nProvider>
     </QueryClientProvider>
   );

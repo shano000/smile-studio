@@ -10,7 +10,7 @@ export function SiteFooter() {
   const c = settings.contact;
 
   return (
-    <footer className="sparkle-layer relative border-t border-border bg-[#050505]">
+    <footer className="force-dark sparkle-layer relative border-t border-border bg-[#050505] text-foreground">
       <CrowdFlashlights />
       <div className="h-px w-full" style={{ background: "linear-gradient(to right, transparent, rgba(212,175,55,0.5), transparent)" }} />
       <div className="relative z-10 mx-auto max-w-[1400px] px-6 py-16">

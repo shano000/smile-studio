@@ -255,6 +255,7 @@ export const DEFAULT_PRICING: Pricing = {
     dental: { name: "Dental Gold", base: 350, pricePerTooth: 180, active: true },
     "10k": { name: "10K Gold", base: 400, pricePerTooth: 220, active: true },
     "14k": { name: "14K Gold", base: 500, pricePerTooth: 280, active: true },
+    rose: { name: "14K Rose Gold", base: 520, pricePerTooth: 290, active: true },
   },
   finishes: {
     polish: { name: "High Polish", addon: 0, active: true },

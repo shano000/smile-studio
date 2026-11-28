@@ -41,7 +41,7 @@ export type Product = {
   sort: number;
 };
 
-export type MaterialKey = "silver" | "dental" | "10k" | "14k";
+export type MaterialKey = "silver" | "dental" | "10k" | "14k" | "rose";
 export type FinishKey =
   | "polish"
   | "matte"

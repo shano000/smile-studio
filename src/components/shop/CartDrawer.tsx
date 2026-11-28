@@ -31,7 +31,7 @@ export function CartDrawer() {
         role="dialog"
         aria-modal="true"
         aria-label={t("cart.title")}
-        className={`absolute top-0 right-0 flex h-full w-full max-w-md flex-col border-l border-border bg-[#0b0b0b] shadow-2xl transition-transform duration-300 ${
+        className={`absolute top-0 right-0 flex h-full w-full max-w-md flex-col border-l border-border bg-card shadow-2xl transition-transform duration-300 ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
       >
