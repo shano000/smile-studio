@@ -1,0 +1,20 @@
+// Product keys in the WAYS 17-style grillz library (public/models/ways-grillz-library.glb).
+export const STYLE_3D_OPTIONS = [
+  "CompleteSet",
+  "CustomLetter",
+  "DiamondCut",
+  "EightBottom",
+  "EightTop",
+  "Fang",
+  "FourTop",
+  "FullBottom",
+  "FullTop",
+  "GemSet",
+  "OpenFace",
+  "SingleCap",
+  "SixBottom",
+  "SixTop",
+  "SolidFace",
+  "TwoPiece",
+  "TwoTone",
+] as const;

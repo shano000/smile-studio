@@ -1,28 +1,22 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
 import { SiteHeader } from "@/components/site/Header";
 import { SiteFooter } from "@/components/site/Footer";
 import { GrillzPreview } from "@/components/customize/GrillzPreview";
 import { ToothPicker } from "@/components/customize/ToothPicker";
-import {
-  useOrder,
-  MATERIAL_META,
-  FINISH_META,
-  estimateOrder,
-  type Placement,
-  type Material,
-  type Finish,
-  type Impression,
-} from "@/lib/order-store";
-import { useMemo } from "react";
+import { ErrorNote, Field, Honeypot } from "@/components/shop/ui";
+import { MATERIAL_META, useOrder, type Placement, type Impression } from "@/lib/order-store";
+import { useI18n } from "@/lib/i18n";
+import type { Key } from "@/lib/i18n/en";
+import { checkoutCustom } from "@/lib/shop/api";
+import { useCatalog } from "@/lib/shop/cart";
+import { estimateCustom, money, type FinishKey, type MaterialKey } from "@/lib/shop/types";
 
 export const Route = createFileRoute("/customize")({
   head: () => ({
     meta: [
       { title: "Design Your Grillz — WAYS Custom Studio" },
-      {
-        name: "description",
-        content: "Design your custom grillz — pick placement, teeth, metal, finish, and impressions. Real-time 3D preview.",
-      },
+      { name: "description", content: "Design your custom grillz — pick placement, teeth, metal, finish and impressions. Real-time 3D preview." },
       { property: "og:title", content: "WAYS Custom Studio" },
       { property: "og:description", content: "Design your grillz in real time." },
     ],
@@ -30,44 +24,61 @@ export const Route = createFileRoute("/customize")({
   component: CustomizePage,
 });
 
-const STEPS = [
-  "Placement",
-  "Teeth",
-  "Material",
-  "Finish",
-  "Custom details",
-  "Impressions",
-  "Your details",
-  "Review",
-  "Confirmation",
+const STEPS: Key[] = [
+  "custom.step.placement",
+  "custom.step.teeth",
+  "custom.step.material",
+  "custom.step.finish",
+  "custom.step.details",
+  "custom.step.impression",
+  "custom.step.contact",
+  "custom.step.review",
 ];
+const LAST = STEPS.length - 1;
+
+function useEstimate() {
+  const s = useOrder();
+  const { pricing, settings } = useCatalog();
+  return useMemo(
+    () =>
+      estimateCustom(
+        pricing,
+        { placement: s.placement, teeth: s.teeth, material: s.material, finish: s.finish, impression: s.impression, notes: s.customNotes },
+        settings.payments.depositPercent,
+      ),
+    [pricing, settings.payments.depositPercent, s.placement, s.teeth, s.material, s.finish, s.impression, s.customNotes],
+  );
+}
 
 function CustomizePage() {
+  const { t } = useI18n();
   const step = useOrder((s) => s.step);
+  const est = useEstimate();
   return (
     <div className="min-h-screen bg-background text-foreground">
       <SiteHeader />
       <main className="pt-16">
         <section className="border-b border-border px-6 pt-12 pb-8">
-          <div className="mx-auto max-w-[1600px]">
-            <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-accent">
-              The Custom Studio
-            </p>
-            <h1 className="mt-4 font-display text-5xl uppercase leading-none tracking-tighter md:text-7xl">
-              Design your grillz.
-            </h1>
+          <div className="mx-auto max-w-[1500px]">
+            <p className="eyebrow">{t("custom.eyebrow")}</p>
+            <h1 className="mt-4 font-display text-5xl leading-none tracking-tight md:text-7xl">{t("custom.title")}</h1>
             <StepIndicator />
           </div>
         </section>
-
-        <section className="px-6 py-12">
-          <div className="mx-auto grid max-w-[1600px] gap-8 lg:grid-cols-[1.1fr_1fr]">
-            <div className="min-h-[420px] lg:sticky lg:top-24 lg:self-start lg:h-[calc(100vh-8rem)]">
+        <section className="px-6 py-10">
+          <div className="mx-auto grid max-w-[1500px] gap-8 lg:grid-cols-[1.1fr_1fr]">
+            <div className="min-h-[420px] lg:sticky lg:top-24 lg:h-[calc(100vh-8rem)] lg:self-start">
               <GrillzPreview />
+              {est ? (
+                <div className="surface mt-3 flex items-center justify-between px-5 py-3 text-sm">
+                  <span className="text-neutral-400">{t("custom.estimate")}</span>
+                  <span className="font-display text-3xl text-accent">{money(est.subtotal)}</span>
+                </div>
+              ) : null}
             </div>
             <div>
               <StepBody />
-              {step < 8 ? <StepNav /> : null}
+              {step < LAST ? <StepNav /> : null}
             </div>
           </div>
         </section>
@@ -78,10 +89,11 @@ function CustomizePage() {
 }
 
 function StepIndicator() {
+  const { t } = useI18n();
   const step = useOrder((s) => s.step);
   const goto = useOrder((s) => s.goto);
   return (
-    <ol className="mt-8 flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-[0.2em]">
+    <ol className="mt-8 flex flex-wrap gap-2">
       {STEPS.map((label, i) => {
         const active = i === step;
         const done = i < step;
@@ -91,15 +103,9 @@ function StepIndicator() {
               type="button"
               onClick={() => (done ? goto(i) : null)}
               disabled={!done && !active}
-              className={`border px-3 py-2 transition-colors ${
-                active
-                  ? "border-accent bg-accent text-accent-foreground"
-                  : done
-                    ? "border-border text-foreground hover:border-accent hover:text-accent"
-                    : "border-border text-neutral-600"
-              }`}
+              className={`chip ${active ? "border-accent bg-accent text-accent-foreground" : done ? "hover:border-accent hover:text-accent" : "text-neutral-600"}`}
             >
-              {String(i + 1).padStart(2, "0")} · {label}
+              {String(i + 1).padStart(2, "0")} · {t(label)}
             </button>
           </li>
         );
@@ -125,55 +131,40 @@ function StepBody() {
       return <ImpressionStep />;
     case 6:
       return <ContactStep />;
-    case 7:
-      return <ReviewStep />;
-    case 8:
-      return <Confirmation />;
     default:
-      return null;
+      return <ReviewStep />;
   }
 }
 
-function StepHeader({ n, title, subtitle }: { n: string; title: string; subtitle?: string }) {
+function StepHeader({ n, title, subtitle }: { n: number; title: string; subtitle?: string }) {
   return (
     <div className="mb-8">
-      <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-accent">
-        Step {n}
-      </p>
-      <h2 className="mt-3 font-display text-4xl uppercase leading-none tracking-tight md:text-5xl">
-        {title}
-      </h2>
+      <p className="eyebrow">{String(n).padStart(2, "0")}</p>
+      <h2 className="mt-3 font-display text-4xl leading-none tracking-tight md:text-5xl">{title}</h2>
       {subtitle ? <p className="mt-3 text-neutral-400">{subtitle}</p> : null}
     </div>
   );
 }
 
 function StepNav() {
+  const { t } = useI18n();
   const step = useOrder((s) => s.step);
   const next = useOrder((s) => s.next);
   const prev = useOrder((s) => s.prev);
   return (
     <div className="mt-10 flex items-center justify-between border-t border-border pt-6">
-      <button
-        type="button"
-        disabled={step === 0}
-        onClick={prev}
-        className="text-xs font-bold uppercase tracking-[0.25em] text-neutral-400 disabled:opacity-30 hover:text-foreground"
-      >
-        ← Back
+      <button type="button" disabled={step === 0} onClick={prev} className="text-xs font-semibold uppercase tracking-[0.2em] text-neutral-400 hover:text-foreground disabled:opacity-30">
+        ← {t("common.back")}
       </button>
-      <button
-        type="button"
-        onClick={next}
-        className="bg-accent px-8 py-4 text-xs font-bold uppercase tracking-[0.25em] text-accent-foreground hover:bg-foreground"
-      >
-        {step === 7 ? "Submit order →" : "Continue →"}
+      <button type="button" onClick={next} className="btn-gold">
+        {t("common.continue")} →
       </button>
     </div>
   );
 }
 
-/* ---------- Steps ---------- */
+const option = (active: boolean) =>
+  `surface w-full p-5 text-left transition-colors ${active ? "!border-accent bg-accent/[0.06]" : "hover:!border-white/25"}`;
 
 const PLACEMENTS: { id: Placement; title: string; sub: string }[] = [
   { id: "single", title: "Single Tooth", sub: "One statement piece." },
@@ -184,69 +175,56 @@ const PLACEMENTS: { id: Placement; title: string; sub: string }[] = [
 ];
 
 function PlacementStep() {
+  const { t } = useI18n();
   const value = useOrder((s) => s.placement);
   const set = useOrder((s) => s.set);
   return (
     <div>
-      <StepHeader n="01" title="Pick your placement." subtitle="Where should the shine live?" />
+      <StepHeader n={1} title={t("custom.step.placement")} />
       <div className="grid gap-3 sm:grid-cols-2">
-        {PLACEMENTS.map((p) => {
-          const active = value === p.id;
-          return (
-            <button
-              type="button"
-              key={p.id}
-              onClick={() => set({ placement: p.id })}
-              className={`border p-6 text-left transition-colors ${
-                active ? "border-accent bg-accent/10" : "border-border hover:border-accent"
-              }`}
-            >
-              <p className="font-display text-2xl uppercase tracking-tight">{p.title}</p>
-              <p className="mt-2 text-sm text-neutral-400">{p.sub}</p>
-            </button>
-          );
-        })}
+        {PLACEMENTS.map((p) => (
+          <button type="button" key={p.id} onClick={() => set({ placement: p.id })} className={option(value === p.id)}>
+            <p className="font-display text-2xl tracking-tight">{p.title}</p>
+            <p className="mt-1 text-sm text-neutral-400">{p.sub}</p>
+          </button>
+        ))}
       </div>
     </div>
   );
 }
 
 function TeethStep() {
+  const { t } = useI18n();
+  const n = useOrder((s) => s.teeth.length);
   return (
     <div>
-      <StepHeader n="02" title="Select your teeth." subtitle="Tap to select each tooth you want capped." />
+      <StepHeader n={2} title={t("custom.step.teeth")} subtitle={`${t("custom.tapTeeth")} ${t("custom.selected", { n })}`} />
       <ToothPicker />
     </div>
   );
 }
 
 function MaterialStep() {
+  const { t } = useI18n();
+  const { pricing } = useCatalog();
   const value = useOrder((s) => s.material);
   const set = useOrder((s) => s.set);
+  const keys = (Object.keys(pricing.materials) as MaterialKey[]).filter((k) => pricing.materials[k].active);
   return (
     <div>
-      <StepHeader n="03" title="Choose your metal." subtitle="Every set is solid — never plated." />
+      <StepHeader n={3} title={t("custom.step.material")} />
       <div className="grid gap-3 sm:grid-cols-2">
-        {(Object.keys(MATERIAL_META) as Material[]).map((k) => {
-          const m = MATERIAL_META[k];
-          const active = value === k;
+        {keys.map((k) => {
+          const m = pricing.materials[k];
           return (
-            <button
-              key={k}
-              type="button"
-              onClick={() => set({ material: k })}
-              className={`flex items-center gap-4 border p-4 text-left transition-colors ${
-                active ? "border-accent bg-accent/10" : "border-border hover:border-accent"
-              }`}
-            >
-              <span
-                className="size-14 rounded-full ring-1 ring-white/20"
-                style={{ background: `radial-gradient(circle at 30% 30%, #fff, ${m.color})` }}
-              />
-              <div>
-                <p className="font-display text-2xl uppercase tracking-tight">{m.name}</p>
-                <p className="mt-1 text-xs text-neutral-500">${m.pricePerTooth}/tooth · base ${m.base}</p>
-              </div>
+            <button key={k} type="button" onClick={() => set({ material: k })} className={`${option(value === k)} flex items-center gap-4`}>
+              <span className="size-14 shrink-0 rounded-full ring-1 ring-white/20" style={{ background: `radial-gradient(circle at 30% 30%, #fff, ${MATERIAL_META[k].color})` }} />
+              <span>
+                <span className="block font-display text-2xl tracking-tight">{m.name}</span>
+                <span className="mt-1 block text-xs text-neutral-500">
+                  {money(m.pricePerTooth)} / tooth · base {money(m.base)}
+                </span>
+              </span>
             </button>
           );
         })}
@@ -256,26 +234,21 @@ function MaterialStep() {
 }
 
 function FinishStep() {
+  const { t } = useI18n();
+  const { pricing } = useCatalog();
   const value = useOrder((s) => s.finish);
   const set = useOrder((s) => s.set);
+  const keys = (Object.keys(pricing.finishes) as FinishKey[]).filter((k) => pricing.finishes[k].active);
   return (
     <div>
-      <StepHeader n="04" title="Pick a finish." subtitle="Start with the surface. Layer custom details next." />
+      <StepHeader n={4} title={t("custom.step.finish")} />
       <div className="grid gap-2 sm:grid-cols-2">
-        {(Object.keys(FINISH_META) as Finish[]).map((k) => {
-          const f = FINISH_META[k];
-          const active = value === k;
+        {keys.map((k) => {
+          const f = pricing.finishes[k];
           return (
-            <button
-              key={k}
-              type="button"
-              onClick={() => set({ finish: k })}
-              className={`flex items-center justify-between border px-4 py-3 text-left transition-colors ${
-                active ? "border-accent bg-accent/10" : "border-border hover:border-accent"
-              }`}
-            >
-              <span className="text-sm font-bold uppercase tracking-[0.15em]">{f.name}</span>
-              <span className="text-xs text-accent">{f.addon ? `+$${f.addon}` : "included"}</span>
+            <button key={k} type="button" onClick={() => set({ finish: k })} className={`${option(value === k)} flex items-center justify-between !py-4`}>
+              <span className="text-sm font-semibold uppercase tracking-[0.12em]">{f.name}</span>
+              <span className="text-xs text-accent">{f.addon ? `+${money(f.addon)}` : "✓"}</span>
             </button>
           );
         })}
@@ -285,196 +258,176 @@ function FinishStep() {
 }
 
 function CustomStep() {
+  const { t } = useI18n();
   const notes = useOrder((s) => s.customNotes);
   const set = useOrder((s) => s.set);
   return (
     <div>
-      <StepHeader
-        n="05"
-        title="Add custom details."
-        subtitle="Engraving, symbols, stones, references — the more you tell us, the better we build."
-      />
+      <StepHeader n={5} title={t("custom.step.details")} subtitle="Engraving, symbols, stones, references — the more you tell us, the better we build." />
       <textarea
         value={notes}
+        maxLength={3000}
         onChange={(e) => set({ customNotes: e.target.value })}
         rows={8}
         placeholder="e.g. Two-tone rose + yellow, initials 'JS' engraved inside, 3 VVS stones center…"
-        className="w-full border border-border bg-background p-4 text-sm outline-none focus:border-accent"
+        className="field"
       />
     </div>
   );
 }
 
-const IMPRESSIONS: { id: Impression; title: string; sub: string }[] = [
-  { id: "kit", title: "Ship me a mold kit", sub: "Medical-grade putty and instructions. $45 shipped." },
-  { id: "appointment", title: "Book a professional impression", sub: "We'll coordinate with an approved dental professional." },
-  { id: "have", title: "I already have approved impressions", sub: "Ship them to our studio after checkout." },
-];
-
 function ImpressionStep() {
+  const { t } = useI18n();
+  const { pricing } = useCatalog();
   const value = useOrder((s) => s.impression);
   const set = useOrder((s) => s.set);
+  const options: { id: Impression; title: string; sub: string }[] = [
+    { id: "kit", title: "Ship me a mold kit", sub: `Medical-grade putty and instructions. ${money(pricing.impressionKitFee)} shipped.` },
+    { id: "appointment", title: "Book a professional impression", sub: "We'll coordinate with an approved dental professional." },
+    { id: "have", title: "I already have approved impressions", sub: "Ship them to our studio after checkout." },
+  ];
   return (
     <div>
-      <StepHeader n="06" title="Choose your impression method." />
+      <StepHeader n={6} title={t("custom.step.impression")} />
       <div className="space-y-3">
-        {IMPRESSIONS.map((i) => {
-          const active = value === i.id;
-          return (
-            <button
-              key={i.id}
-              type="button"
-              onClick={() => set({ impression: i.id })}
-              className={`flex w-full items-start gap-4 border p-5 text-left transition-colors ${
-                active ? "border-accent bg-accent/10" : "border-border hover:border-accent"
-              }`}
-            >
-              <span
-                className={`mt-1 size-4 shrink-0 rounded-full border ${
-                  active ? "border-accent bg-accent" : "border-border"
-                }`}
-              />
-              <div>
-                <p className="font-display text-xl uppercase tracking-tight">{i.title}</p>
-                <p className="mt-1 text-sm text-neutral-400">{i.sub}</p>
-              </div>
-            </button>
-          );
-        })}
+        {options.map((i) => (
+          <button key={i.id} type="button" onClick={() => set({ impression: i.id })} className={`${option(value === i.id)} flex items-start gap-4`}>
+            <span className={`mt-1 size-4 shrink-0 rounded-full border ${value === i.id ? "border-accent bg-accent" : "border-border"}`} />
+            <span>
+              <span className="block font-display text-xl tracking-tight">{i.title}</span>
+              <span className="mt-1 block text-sm text-neutral-400">{i.sub}</span>
+            </span>
+          </button>
+        ))}
       </div>
     </div>
   );
 }
 
 function ContactStep() {
+  const { t } = useI18n();
   const contact = useOrder((s) => s.contact);
   const set = useOrder((s) => s.set);
-  const update = (k: keyof typeof contact, v: string) =>
-    set({ contact: { ...contact, [k]: v } });
+  const update = (k: keyof typeof contact, v: string) => set({ contact: { ...contact, [k]: v } });
   return (
     <div>
-      <StepHeader n="07" title="Your details." subtitle="For updates, shipping, and confirmation." />
+      <StepHeader n={7} title={t("custom.step.contact")} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <F label="Name">
-          <input className={ic} value={contact.name} onChange={(e) => update("name", e.target.value)} />
-        </F>
-        <F label="Email">
-          <input type="email" className={ic} value={contact.email} onChange={(e) => update("email", e.target.value)} />
-        </F>
-        <F label="Phone">
-          <input className={ic} value={contact.phone} onChange={(e) => update("phone", e.target.value)} />
-        </F>
-        <F label="Instagram">
-          <input className={ic} placeholder="@handle" value={contact.instagram} onChange={(e) => update("instagram", e.target.value)} />
-        </F>
-        <F label="Shipping address" full>
-          <input className={ic} value={contact.address} onChange={(e) => update("address", e.target.value)} />
-        </F>
-        <F label="Notes" full>
-          <textarea rows={3} className={ic} value={contact.notes} onChange={(e) => update("notes", e.target.value)} />
-        </F>
+        <Field label={t("common.name")}>
+          <input className="field" autoComplete="name" value={contact.name} onChange={(e) => update("name", e.target.value)} />
+        </Field>
+        <Field label={t("common.email")}>
+          <input type="email" autoComplete="email" className="field" value={contact.email} onChange={(e) => update("email", e.target.value)} />
+        </Field>
+        <Field label={t("common.phone")}>
+          <input className="field" autoComplete="tel" value={contact.phone} onChange={(e) => update("phone", e.target.value)} />
+        </Field>
+        <Field label={t("common.instagram")} hint={t("common.optional")}>
+          <input className="field" placeholder="@handle" value={contact.instagram} onChange={(e) => update("instagram", e.target.value)} />
+        </Field>
+        <Field label={t("common.address")} full>
+          <input className="field" autoComplete="street-address" value={contact.address} onChange={(e) => update("address", e.target.value)} />
+        </Field>
+        <Field label={t("common.notes")} hint={t("common.optional")} full>
+          <textarea rows={3} className="field" value={contact.notes} onChange={(e) => update("notes", e.target.value)} />
+        </Field>
       </div>
     </div>
   );
 }
 
-const ic =
-  "w-full border border-border bg-background px-4 py-3 text-sm outline-none focus:border-accent";
-
-function F({ label, children, full }: { label: string; children: React.ReactNode; full?: boolean }) {
-  return (
-    <label className={`block ${full ? "sm:col-span-2" : ""}`}>
-      <span className="mb-2 block text-[10px] font-bold uppercase tracking-[0.3em] text-accent">
-        {label}
-      </span>
-      {children}
-    </label>
-  );
-}
-
 function ReviewStep() {
+  const { t, lang } = useI18n();
   const s = useOrder();
-  const estimate = useMemo(() => estimateOrder(s), [s]);
-  const mat = s.material ? MATERIAL_META[s.material] : null;
-  const finish = s.finish ? FINISH_META[s.finish] : null;
+  const { pricing, onlinePayments, settings, storageReady } = useCatalog();
+  const est = useEstimate();
+  const navigate = useNavigate();
+  const [hp, setHp] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(storageReady ? null : "storage_unavailable");
+  const mat = s.material ? pricing.materials[s.material] : null;
+  const fin = s.finish ? pricing.finishes[s.finish] : null;
+  const contactOk = s.contact.name.trim() && /\S+@\S+\.\S+/.test(s.contact.email);
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await checkoutCustom({
+        data: {
+          design: { placement: s.placement, teeth: s.teeth, material: s.material, finish: s.finish, impression: s.impression, notes: s.customNotes },
+          contact: s.contact,
+          lang,
+          website: hp || undefined,
+        },
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      s.reset();
+      if (res.checkoutUrl) window.location.assign(res.checkoutUrl);
+      else await navigate({ to: "/order/$orderId", params: { orderId: res.orderId }, search: { placed: 1 } });
+    } catch {
+      setError("invalid");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <div>
-      <StepHeader n="08" title="Review your order." subtitle="Confirm the details. Estimate is provisional until we review your impressions." />
+    <div className="relative">
+      <Honeypot value={hp} onChange={setHp} />
+      <StepHeader n={8} title={t("custom.step.review")} subtitle="Estimate is provisional until we review your impressions." />
       <dl className="divide-y divide-border border-y border-border text-sm">
-        <Row k="Placement" v={s.placement ?? "—"} />
-        <Row k="Teeth" v={estimate?.teeth ? `${estimate.teeth} selected` : "—"} />
-        <Row k="Material" v={mat?.name ?? "—"} />
-        <Row k="Finish" v={finish?.name ?? "—"} />
-        <Row k="Impression" v={s.impression ?? "—"} />
-        <Row k="Notes" v={s.customNotes || "—"} />
+        <Row k={t("custom.step.placement")} v={s.placement ?? "—"} />
+        <Row k={t("custom.step.teeth")} v={est?.teeth ? t("custom.selected", { n: est.teeth }) : "—"} />
+        <Row k={t("custom.step.material")} v={mat?.name ?? "—"} />
+        <Row k={t("custom.step.finish")} v={fin?.name ?? "—"} />
+        <Row k={t("custom.step.impression")} v={s.impression ?? "—"} />
+        <Row k={t("custom.step.contact")} v={s.contact.email || "—"} />
       </dl>
-      {estimate ? (
-        <div className="mt-8 border border-accent p-6">
-          <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-accent">
-            Estimated total
-          </p>
-          <p className="mt-2 font-display text-5xl tracking-tighter">
-            ${estimate.subtotal.toLocaleString()}
-          </p>
-          <div className="mt-4 grid grid-cols-2 gap-4 text-xs text-neutral-400">
+      {est ? (
+        <div className="surface mt-8 !border-accent/50 p-6">
+          <p className="eyebrow">{t("custom.estimate")}</p>
+          <p className="mt-2 font-display text-5xl tracking-tight">{money(est.subtotal)}</p>
+          <div className="mt-4 grid grid-cols-2 gap-4 text-sm">
             <div>
-              <p className="text-[10px] uppercase tracking-widest text-neutral-500">Deposit (50%)</p>
-              <p className="mt-1 text-lg text-foreground">${estimate.deposit.toLocaleString()}</p>
+              <p className="text-xs uppercase tracking-widest text-neutral-500">
+                {t("common.dueToday")} ({settings.payments.depositPercent}%)
+              </p>
+              <p className="mt-1 text-lg">{money(est.deposit)}</p>
             </div>
             <div>
-              <p className="text-[10px] uppercase tracking-widest text-neutral-500">Balance</p>
-              <p className="mt-1 text-lg text-foreground">${estimate.remaining.toLocaleString()}</p>
+              <p className="text-xs uppercase tracking-widest text-neutral-500">{t("common.balanceLater")}</p>
+              <p className="mt-1 text-lg">{money(est.remaining)}</p>
             </div>
           </div>
-          <p className="mt-6 text-[10px] uppercase tracking-widest text-neutral-500">
-            Final pricing depends on tooth count, material weight, complexity, stones and impressions.
-          </p>
         </div>
       ) : (
-        <p className="mt-8 text-sm text-neutral-500">Select a material to see an estimate.</p>
+        <p className="mt-8 text-sm text-neutral-500">{t("err.design_incomplete")}</p>
       )}
+      <div className="mt-8 space-y-3">
+        <ErrorNote code={error ?? (contactOk ? null : "invalid")} />
+        <div className="flex items-center justify-between gap-4">
+          <button type="button" onClick={s.prev} className="text-xs font-semibold uppercase tracking-[0.2em] text-neutral-400 hover:text-foreground">
+            ← {t("common.back")}
+          </button>
+          <button type="button" onClick={submit} disabled={busy || !est || !contactOk || !storageReady} className="btn-gold">
+            {busy ? t("checkout.processing") : est ? t("custom.reserve", { amount: money(est.deposit) }) : t("custom.submit")}
+          </button>
+        </div>
+        <p className="text-xs text-neutral-500">{onlinePayments ? t("checkout.cardNote") : `${t("checkout.manualNote")} ${settings.payments.manualInstructions}`}</p>
+      </div>
     </div>
   );
 }
 
 function Row({ k, v }: { k: string; v: string | number }) {
   return (
-    <div className="flex justify-between py-3">
-      <dt className="text-[10px] font-bold uppercase tracking-[0.25em] text-neutral-500">{k}</dt>
-      <dd className="text-right text-foreground">{v}</dd>
-    </div>
-  );
-}
-
-function Confirmation() {
-  const reset = useOrder((s) => s.reset);
-  const orderNumber = useMemo(
-    () => "WAYS-" + Math.random().toString(36).slice(2, 8).toUpperCase(),
-    [],
-  );
-  return (
-    <div className="border border-accent p-10">
-      <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-accent">
-        Order received
-      </p>
-      <h2 className="mt-4 font-display text-5xl uppercase leading-none tracking-tight">
-        You're in.
-      </h2>
-      <p className="mt-4 font-serif text-2xl italic text-neutral-300">
-        Reference #{orderNumber}
-      </p>
-      <ul className="mt-8 space-y-3 text-sm text-neutral-400">
-        <li>· We'll email you within 24 hours with next steps.</li>
-        <li>· If you chose a mold kit, it ships in 2 business days.</li>
-        <li>· Payment link for deposit / balance follows email confirmation.</li>
-      </ul>
-      <button
-        type="button"
-        onClick={reset}
-        className="mt-10 border border-border px-6 py-3 text-xs font-bold uppercase tracking-[0.25em] hover:border-accent hover:text-accent"
-      >
-        Start another order
-      </button>
+    <div className="flex justify-between gap-4 py-3">
+      <dt className="text-xs font-semibold uppercase tracking-[0.18em] text-neutral-500">{k}</dt>
+      <dd className="text-right">{v}</dd>
     </div>
   );
 }

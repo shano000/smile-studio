@@ -1,117 +1,124 @@
 import { Link } from "@tanstack/react-router";
 import { CrowdFlashlights } from "@/components/site/CrowdFlashlights";
+import { DAY_NAMES, LanguageSwitcher, formatTime, useI18n } from "@/lib/i18n";
+import { useCatalog } from "@/lib/shop/cart";
+import type { Key } from "@/lib/i18n/en";
 
 export function SiteFooter() {
+  const { t, lang } = useI18n();
+  const { settings } = useCatalog();
+  const c = settings.contact;
+
   return (
     <footer className="sparkle-layer relative border-t border-border bg-[#050505]">
       <CrowdFlashlights />
-      <div
-        className="h-px w-full"
-        style={{
-          background:
-            "linear-gradient(to right, transparent, rgba(212,175,55,0.5), transparent)",
-        }}
-      />
-      <div className="relative z-10 mx-auto max-w-[1600px] px-6 py-20">
-        <div className="flex flex-col justify-between gap-12 md:flex-row md:items-start">
-          <div className="max-w-md space-y-4">
-            <p className="font-display text-5xl tracking-tighter">WAYS XDADON</p>
-            <p className="text-[10px] uppercase tracking-[0.3em] text-neutral-500">
-              Custom made. Built to shine. Designed around your smile.
+      <div className="h-px w-full" style={{ background: "linear-gradient(to right, transparent, rgba(212,175,55,0.5), transparent)" }} />
+      <div className="relative z-10 mx-auto max-w-[1400px] px-6 py-16">
+        <div className="grid gap-12 lg:grid-cols-[1.3fr_2fr]">
+          <div className="space-y-5">
+            <p className="font-display text-5xl tracking-tight">
+              {settings.name}
+              <span className="text-accent">.</span>
             </p>
-            <form
-              onSubmit={(e) => e.preventDefault()}
-              className="mt-8 flex items-center gap-2 border-b border-border pb-2"
-            >
-              <input
-                type="email"
-                required
-                placeholder="Email for the drop list"
-                className="flex-1 bg-transparent py-2 text-sm text-foreground outline-none placeholder:text-neutral-600"
-              />
-              <button
-                type="submit"
-                className="text-[10px] font-bold uppercase tracking-[0.3em] text-accent"
-              >
-                Join
-              </button>
-            </form>
+            <p className="max-w-sm text-sm text-neutral-400">{t("footer.tagline")}</p>
+            <ul className="space-y-1.5 text-sm text-neutral-300">
+              {c.instagram ? (
+                <li>
+                  <a href={`https://instagram.com/${c.instagram}`} target="_blank" rel="noreferrer" className="hover:text-accent">
+                    @{c.instagram}
+                  </a>
+                </li>
+              ) : null}
+              {c.email ? (
+                <li>
+                  <a href={`mailto:${c.email}`} className="hover:text-accent">
+                    {c.email}
+                  </a>
+                </li>
+              ) : null}
+              {c.phone ? (
+                <li>
+                  <a href={`tel:${c.phone.replace(/[^+\d]/g, "")}`} className="hover:text-accent">
+                    {c.phone}
+                  </a>
+                </li>
+              ) : null}
+              {c.address || c.city ? <li className="text-neutral-500">{[c.address, c.city].filter(Boolean).join(", ")}</li> : null}
+            </ul>
+            <LanguageSwitcher />
           </div>
 
-          <div className="grid grid-cols-2 gap-x-16 gap-y-8 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-10 sm:grid-cols-4">
             <FooterCol
-              label="Shop"
+              label={t("footer.shop")}
               links={[
-                { to: "/styles", label: "Styles" },
-                { to: "/customize", label: "Customize" },
-                { to: "/materials", label: "Materials" },
+                { to: "/shop", label: "nav.shop" },
+                { to: "/customize", label: "nav.customize" },
+                { to: "/styles", label: "nav.styles" },
+                { to: "/materials", label: "nav.materials" },
               ]}
             />
             <FooterCol
-              label="Studio"
+              label={t("footer.studio")}
               links={[
-                { to: "/process", label: "Process" },
-                { to: "/care", label: "Care" },
-                { to: "/about", label: "About" },
-                { to: "/gallery", label: "Gallery" },
+                { to: "/about", label: "nav.about" },
+                { to: "/process", label: "nav.process" },
+                { to: "/gallery", label: "nav.gallery" },
+                { to: "/care", label: "nav.care" },
               ]}
             />
             <FooterCol
-              label="Support"
+              label={t("footer.help")}
               links={[
-                { to: "/book", label: "Book" },
-                { to: "/contact", label: "Contact" },
-                { to: "/faq", label: "FAQ" },
+                { to: "/book", label: "nav.book" },
+                { to: "/support", label: "nav.support" },
+                { to: "/contact", label: "nav.contact" },
+                { to: "/faq", label: "nav.faq" },
               ]}
             />
+            <div className="space-y-3">
+              <p className="eyebrow">{t("home.hours")}</p>
+              <ul className="space-y-1 text-xs text-neutral-400">
+                {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+                  const h = settings.hours.find((x) => x.day === d);
+                  return (
+                    <li key={d} className="flex justify-between gap-3">
+                      <span>{DAY_NAMES[lang][d]}</span>
+                      <span className={h?.closed ? "text-neutral-600" : ""}>
+                        {!h || h.closed ? t("common.closed") : `${formatTime(h.open)}–${formatTime(h.close)}`}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           </div>
         </div>
 
-        <div className="mt-16 border-t border-border pt-6">
-          <p className="max-w-3xl text-[10px] uppercase tracking-[0.25em] text-neutral-600">
-            WAYS provides custom dental jewelry and educational resources. Dental
-            examinations, diagnoses, cleanings, impressions, and clinical services must be
-            provided by appropriately licensed dental professionals where required.
+        <p className="mt-14 max-w-3xl border-t border-border pt-6 text-[11px] leading-relaxed text-neutral-600">{t("footer.disclaimer")}</p>
+        <div className="mt-6 flex flex-col justify-between gap-3 text-[11px] text-neutral-600 sm:flex-row">
+          <p>
+            © {new Date().getFullYear()} {settings.name}. {t("footer.rights")}
           </p>
-        </div>
-
-        <div className="mt-8 flex flex-col justify-between gap-4 text-[10px] uppercase tracking-[0.25em] text-neutral-700 md:flex-row">
-          <p>© {new Date().getFullYear()} WAYS. All rights reserved.</p>
-          <a
-            href="https://instagram.com/WAYSXDADON"
-            target="_blank"
-            rel="noreferrer"
-            className="text-accent hover:text-foreground"
-          >
-            @WAYSXDADON
-          </a>
-          <p>Est. 2024</p>
+          <Link to="/support" className="hover:text-foreground">
+            {t("support.policies")}
+          </Link>
         </div>
       </div>
     </footer>
   );
 }
 
-function FooterCol({
-  label,
-  links,
-}: {
-  label: string;
-  links: { to: string; label: string }[];
-}) {
+function FooterCol({ label, links }: { label: string; links: { to: string; label: Key }[] }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-3">
-      <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-accent">
-        {label}
-      </p>
+      <p className="eyebrow">{label}</p>
       <ul className="space-y-2">
         {links.map((l) => (
           <li key={l.to}>
-            <Link
-              to={l.to as never}
-              className="text-sm text-neutral-400 transition-colors hover:text-foreground"
-            >
-              {l.label}
+            <Link to={l.to as never} className="text-sm text-neutral-400 transition-colors hover:text-foreground">
+              {t(l.label)}
             </Link>
           </li>
         ))}

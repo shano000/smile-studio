@@ -11,6 +11,10 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { I18nProvider, detectLang } from "../lib/i18n";
+import { fetchCatalog } from "../lib/shop/api";
+import { useCart } from "../lib/shop/cart";
+import { CartDrawer } from "../components/shop/CartDrawer";
 
 function NotFoundComponent() {
   return (
@@ -33,11 +37,11 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    reportLovableError(error as Error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
   return (
@@ -70,6 +74,9 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  beforeLoad: () => ({ lang: detectLang() }),
+  loader: async () => ({ catalog: await fetchCatalog() }),
+  staleTime: 30_000,
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -113,8 +120,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
+  const { lang } = Route.useRouteContext();
   return (
-    <html lang="en" className="dark">
+    <html lang={lang} className="dark">
       <head>
         <HeadContent />
       </head>
@@ -127,11 +135,17 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
-  const { queryClient } = Route.useRouteContext();
+  const { queryClient, lang } = Route.useRouteContext();
+  useEffect(() => {
+    void useCart.persist.rehydrate();
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Outlet />
+      <I18nProvider initial={lang}>
+        <Outlet />
+        <CartDrawer />
+      </I18nProvider>
     </QueryClientProvider>
   );
 }
