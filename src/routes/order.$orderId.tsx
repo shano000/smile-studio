@@ -72,7 +72,8 @@ function OrderPage() {
               {order.items.map((it, i) => (
                 <li key={i} className="flex justify-between gap-4 py-3 text-sm">
                   <span>
-                    {it.name} <span className="text-neutral-500">× {it.qty}</span>
+                    {it.name}
+                    {it.variantName ? <span className="text-neutral-400"> — {it.variantName}</span> : null} <span className="text-neutral-500">× {it.qty}</span>
                   </span>
                   <span className="tabular-nums">{money(it.unitPrice * it.qty)}</span>
                 </li>

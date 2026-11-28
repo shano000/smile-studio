@@ -8,7 +8,16 @@
 //   3. Memory — only when neither works. Marked not-ready so the site refuses new bookings
 //      and orders instead of silently losing them.
 
-export type Collection = "config" | "services" | "products" | "bookings" | "orders" | "tickets";
+export type Collection =
+  | "config"
+  | "services"
+  | "products"
+  | "bookings"
+  | "orders"
+  | "tickets"
+  | "media"
+  | "customers"
+  | "activity";
 
 export interface Store {
   kind: "supabase" | "file" | "memory";

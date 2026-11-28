@@ -23,11 +23,13 @@ import { Route as MaterialsRouteImport } from './routes/materials'
 import { Route as ProcessRouteImport } from './routes/process'
 import { Route as StylesRouteImport } from './routes/styles'
 import { Route as SupportRouteImport } from './routes/support'
+import { Route as ApiAdminMediaRouteImport } from './routes/api/admin-media'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe-webhook'
 import { Route as BookingBookingIdRouteImport } from './routes/booking.$bookingId'
 import { Route as OrderOrderIdRouteImport } from './routes/order.$orderId'
 import { Route as ShopIndexRouteImport } from './routes/shop.index'
 import { Route as ShopProductIdRouteImport } from './routes/shop.$productId'
+import { Route as ApiMediaFileRouteImport } from './routes/api/media.$file'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -99,6 +101,11 @@ const SupportRoute = SupportRouteImport.update({
   path: '/support',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminMediaRoute = ApiAdminMediaRouteImport.update({
+  id: '/api/admin-media',
+  path: '/api/admin-media',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   id: '/api/stripe-webhook',
   path: '/api/stripe-webhook',
@@ -124,6 +131,11 @@ const ShopProductIdRoute = ShopProductIdRouteImport.update({
   path: '/shop/$productId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMediaFileRoute = ApiMediaFileRouteImport.update({
+  id: '/api/media/$file',
+  path: '/api/media/$file',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -140,11 +152,13 @@ export interface FileRoutesByFullPath {
   '/process': typeof ProcessRoute
   '/styles': typeof StylesRoute
   '/support': typeof SupportRoute
+  '/api/admin-media': typeof ApiAdminMediaRoute
   '/api/stripe-webhook': typeof ApiStripeWebhookRoute
   '/booking/$bookingId': typeof BookingBookingIdRoute
   '/order/$orderId': typeof OrderOrderIdRoute
   '/shop/$productId': typeof ShopProductIdRoute
   '/shop/': typeof ShopIndexRoute
+  '/api/media/$file': typeof ApiMediaFileRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -161,11 +175,13 @@ export interface FileRoutesByTo {
   '/process': typeof ProcessRoute
   '/styles': typeof StylesRoute
   '/support': typeof SupportRoute
+  '/api/admin-media': typeof ApiAdminMediaRoute
   '/api/stripe-webhook': typeof ApiStripeWebhookRoute
   '/booking/$bookingId': typeof BookingBookingIdRoute
   '/order/$orderId': typeof OrderOrderIdRoute
   '/shop/$productId': typeof ShopProductIdRoute
   '/shop': typeof ShopIndexRoute
+  '/api/media/$file': typeof ApiMediaFileRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -183,11 +199,13 @@ export interface FileRoutesById {
   '/process': typeof ProcessRoute
   '/styles': typeof StylesRoute
   '/support': typeof SupportRoute
+  '/api/admin-media': typeof ApiAdminMediaRoute
   '/api/stripe-webhook': typeof ApiStripeWebhookRoute
   '/booking/$bookingId': typeof BookingBookingIdRoute
   '/order/$orderId': typeof OrderOrderIdRoute
   '/shop/$productId': typeof ShopProductIdRoute
   '/shop/': typeof ShopIndexRoute
+  '/api/media/$file': typeof ApiMediaFileRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -206,11 +224,13 @@ export interface FileRouteTypes {
     | '/process'
     | '/styles'
     | '/support'
+    | '/api/admin-media'
     | '/api/stripe-webhook'
     | '/booking/$bookingId'
     | '/order/$orderId'
     | '/shop/$productId'
     | '/shop/'
+    | '/api/media/$file'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -227,11 +247,13 @@ export interface FileRouteTypes {
     | '/process'
     | '/styles'
     | '/support'
+    | '/api/admin-media'
     | '/api/stripe-webhook'
     | '/booking/$bookingId'
     | '/order/$orderId'
     | '/shop/$productId'
     | '/shop'
+    | '/api/media/$file'
   id:
     | '__root__'
     | '/'
@@ -248,11 +270,13 @@ export interface FileRouteTypes {
     | '/process'
     | '/styles'
     | '/support'
+    | '/api/admin-media'
     | '/api/stripe-webhook'
     | '/booking/$bookingId'
     | '/order/$orderId'
     | '/shop/$productId'
     | '/shop/'
+    | '/api/media/$file'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -270,11 +294,13 @@ export interface RootRouteChildren {
   ProcessRoute: typeof ProcessRoute
   StylesRoute: typeof StylesRoute
   SupportRoute: typeof SupportRoute
+  ApiAdminMediaRoute: typeof ApiAdminMediaRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
   BookingBookingIdRoute: typeof BookingBookingIdRoute
   OrderOrderIdRoute: typeof OrderOrderIdRoute
   ShopProductIdRoute: typeof ShopProductIdRoute
   ShopIndexRoute: typeof ShopIndexRoute
+  ApiMediaFileRoute: typeof ApiMediaFileRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -377,6 +403,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SupportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin-media': {
+      id: '/api/admin-media'
+      path: '/api/admin-media'
+      fullPath: '/api/admin-media'
+      preLoaderRoute: typeof ApiAdminMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/stripe-webhook': {
       id: '/api/stripe-webhook'
       path: '/api/stripe-webhook'
@@ -412,6 +445,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShopProductIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/media/$file': {
+      id: '/api/media/$file'
+      path: '/api/media/$file'
+      fullPath: '/api/media/$file'
+      preLoaderRoute: typeof ApiMediaFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -430,11 +470,13 @@ const rootRouteChildren: RootRouteChildren = {
   ProcessRoute: ProcessRoute,
   StylesRoute: StylesRoute,
   SupportRoute: SupportRoute,
+  ApiAdminMediaRoute: ApiAdminMediaRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
   BookingBookingIdRoute: BookingBookingIdRoute,
   OrderOrderIdRoute: OrderOrderIdRoute,
   ShopProductIdRoute: ShopProductIdRoute,
   ShopIndexRoute: ShopIndexRoute,
+  ApiMediaFileRoute: ApiMediaFileRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

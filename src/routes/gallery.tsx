@@ -1,22 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { PageShell, PageHero } from "@/components/site/PageShell";
-import hero from "@/assets/hero-grillz.jpg";
-import bottomSet from "@/assets/style-bottom-set.jpg";
-import singleFang from "@/assets/style-single-fang.jpg";
-import customBridge from "@/assets/style-custom-bridge.jpg";
-import editorial from "@/assets/editorial-smile.jpg";
-import craftsmanship from "@/assets/craftsmanship.jpg";
-import materials from "@/assets/materials-lineup.jpg";
-import { useState } from "react";
+import { MediaView } from "@/components/site/Blocks";
+import { useI18n } from "@/lib/i18n";
+import { useCatalog } from "@/lib/shop/cart";
+import { lt, type GalleryItem } from "@/lib/shop/types";
 
 export const Route = createFileRoute("/gallery")({
   head: () => ({
     meta: [
       { title: "Gallery — WAYS" },
-      {
-        name: "description",
-        content: "Editorial lookbook of custom WAYS grillz, close-ups, craftsmanship and lifestyle.",
-      },
+      { name: "description", content: "Editorial lookbook of custom WAYS grillz, close-ups, craftsmanship and lifestyle." },
       { property: "og:title", content: "Gallery — WAYS" },
       { property: "og:description", content: "The WAYS lookbook." },
     ],
@@ -24,59 +18,65 @@ export const Route = createFileRoute("/gallery")({
   component: GalleryPage,
 });
 
-const GALLERY = [
-  { src: hero, alt: "Macro gold grillz", span: "md:col-span-2 md:row-span-2" },
-  { src: editorial, alt: "Editorial portrait with grillz", span: "md:row-span-2" },
-  { src: bottomSet, alt: "Bottom set gold grillz" },
-  { src: singleFang, alt: "Diamond single fang" },
-  { src: customBridge, alt: "Custom bridge two-tone" },
-  { src: craftsmanship, alt: "Craftsmanship in the studio" },
-  { src: materials, alt: "Materials lineup", span: "md:col-span-2" },
-];
+const SPAN: Record<GalleryItem["size"], string> = {
+  normal: "",
+  wide: "md:col-span-2",
+  tall: "md:row-span-2",
+  large: "md:col-span-2 md:row-span-2",
+};
 
 function GalleryPage() {
-  const [lightbox, setLightbox] = useState<string | null>(null);
+  const { t, lang } = useI18n();
+  const { content } = useCatalog();
+  const g = content.gallery;
+  const [open, setOpen] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (open === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(null);
+      if (e.key === "ArrowRight") setOpen((n) => (n === null ? n : (n + 1) % g.items.length));
+      if (e.key === "ArrowLeft") setOpen((n) => (n === null ? n : (n - 1 + g.items.length) % g.items.length));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, g.items.length]);
+
+  const current = open !== null ? g.items[open] : null;
+
   return (
     <PageShell>
-      <PageHero eyebrow="Lookbook" title="Made to be seen." />
-      <section className="px-6 pb-24">
-        <div className="mx-auto grid max-w-[1600px] auto-rows-[220px] grid-cols-2 gap-3 md:grid-cols-4">
-          {GALLERY.map((g, i) => (
+      <PageHero eyebrow={lt(lang, g.eyebrow, t("gallery.eyebrow"))} title={lt(lang, g.title, t("gallery.title"))} />
+      <section className="px-4 pt-8 pb-24 sm:px-6">
+        <div className="mx-auto grid max-w-[1600px] auto-rows-[180px] grid-cols-2 gap-3 md:auto-rows-[220px] md:grid-cols-4">
+          {g.items.map((item, i) => (
             <button
               type="button"
-              key={i}
-              onClick={() => setLightbox(g.src)}
-              className={`group relative overflow-hidden bg-secondary ring-1 ring-border ${g.span ?? ""}`}
+              key={item.id}
+              onClick={() => setOpen(i)}
+              aria-label={item.alt || item.caption || `Open ${i + 1}`}
+              className={`group relative overflow-hidden rounded-2xl bg-secondary ring-1 ring-border ${SPAN[item.size] ?? ""}`}
             >
-              <img
-                src={g.src}
-                alt={g.alt}
-                loading="lazy"
-                className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"
-              />
+              <MediaView media={item} className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
+              {item.kind === "video" ? <span className="absolute top-3 right-3 grid size-8 place-items-center rounded-full bg-black/50 text-xs text-white">▶</span> : null}
+              {item.caption ? (
+                <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 text-left text-xs text-white opacity-0 transition-opacity group-hover:opacity-100">
+                  {item.caption}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
       </section>
-      {lightbox ? (
-        <div
-          role="dialog"
-          aria-modal
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-background/95 p-6"
-          onClick={() => setLightbox(null)}
-        >
-          <button
-            onClick={() => setLightbox(null)}
-            aria-label="Close"
-            className="absolute right-6 top-6 text-2xl text-foreground"
-          >
+      {current ? (
+        <div role="dialog" aria-modal className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-background/95 p-6" onClick={() => setOpen(null)}>
+          <button onClick={() => setOpen(null)} aria-label={t("common.close")} className="absolute top-6 right-6 text-2xl text-foreground">
             ✕
           </button>
-          <img
-            src={lightbox}
-            alt=""
-            className="max-h-full max-w-full object-contain"
-          />
+          <div onClick={(e) => e.stopPropagation()} className="flex max-h-[85vh] max-w-full items-center">
+            <MediaView media={current} controls className="max-h-[85vh] max-w-full object-contain" />
+          </div>
+          {current.caption ? <p className="text-sm text-neutral-400">{current.caption}</p> : null}
         </div>
       ) : null}
     </PageShell>

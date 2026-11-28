@@ -1,15 +1,20 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { z } from "zod";
 import { PageShell, PageHero } from "@/components/site/PageShell";
+import { ProductCard, useCategoryLabel } from "@/components/shop/ProductCard";
 import { useI18n } from "@/lib/i18n";
-import { useCart, useCatalog } from "@/lib/shop/cart";
-import { imageSrc } from "@/lib/shop/images";
-import { localized, money, type Product } from "@/lib/shop/types";
+import { useCatalog } from "@/lib/shop/cart";
+import { localized, priceRange, type Product } from "@/lib/shop/types";
 
-const CATEGORIES = ["grillz", "kits", "care", "other"] as const;
+const SORTS = ["featured", "priceAsc", "priceDesc", "newest"] as const;
 
 export const Route = createFileRoute("/shop/")({
-  validateSearch: z.object({ category: z.enum(CATEGORIES).optional() }),
+  validateSearch: z.object({
+    category: z.string().regex(/^[a-z0-9-]{1,40}$/).optional().catch(undefined),
+    q: z.string().max(80).optional().catch(undefined),
+    sort: z.enum(SORTS).optional().catch(undefined),
+  }),
   head: () => ({
     meta: [
       { title: "Shop — WAYS Custom Grillz" },
@@ -21,33 +26,75 @@ export const Route = createFileRoute("/shop/")({
 });
 
 function ShopPage() {
-  const { t } = useI18n();
-  const { products } = useCatalog();
-  const { category } = Route.useSearch();
-  const present = CATEGORIES.filter((c) => products.some((p) => p.category === c));
-  const list = category ? products.filter((p) => p.category === category) : products;
+  const { t, lang } = useI18n();
+  const { products, settings } = useCatalog();
+  const { category, q = "", sort = "featured" } = Route.useSearch();
+  const navigate = useNavigate({ from: "/shop/" });
+  const catLabel = useCategoryLabel();
+  const cats = (settings.categories ?? []).filter((c) => products.some((p) => p.category === c.key));
+
+  const list = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    let out = products.filter((p) => !category || p.category === category);
+    if (needle) {
+      out = out.filter((p) =>
+        [p.name, localized(lang, p.name, p.nameI18n), p.description, ...(p.tags ?? []), p.sku ?? ""].some((s) => s.toLowerCase().includes(needle)),
+      );
+    }
+    const by = {
+      featured: (a: Product, b: Product) => Number(b.featured) - Number(a.featured) || a.sort - b.sort,
+      priceAsc: (a: Product, b: Product) => priceRange(a).min - priceRange(b).min,
+      priceDesc: (a: Product, b: Product) => priceRange(b).min - priceRange(a).min,
+      newest: (a: Product, b: Product) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
+    }[sort];
+    return [...out].sort(by);
+  }, [products, category, q, sort, lang]);
+
+  const setSearch = (patch: { category?: string; q?: string; sort?: (typeof SORTS)[number] }) =>
+    navigate({ search: (s) => ({ ...s, ...patch }), replace: true, resetScroll: false });
 
   return (
     <PageShell>
       <PageHero eyebrow={t("shop.eyebrow")} title={t("shop.title")} intro={t("shop.intro")} />
-      <section className="px-6 py-12">
+      <section className="px-4 py-12 sm:px-6">
         <div className="mx-auto max-w-[1400px]">
-          {present.length > 1 ? (
-            <nav className="mb-10 flex flex-wrap gap-2" aria-label="Categories">
-              <Link to="/shop" search={{}} className={`chip ${!category ? "border-accent bg-accent/10 text-accent" : "hover:border-accent"}`}>
-                {t("shop.all")}
-              </Link>
-              {present.map((c) => (
-                <Link key={c} to="/shop" search={{ category: c }} className={`chip ${category === c ? "border-accent bg-accent/10 text-accent" : "hover:border-accent"}`}>
-                  {t(`shop.cat.${c}`)}
-                </Link>
-              ))}
-            </nav>
-          ) : null}
+          <div className="mb-10 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            {cats.length > 1 ? (
+              <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0" aria-label="Categories">
+                <button type="button" onClick={() => setSearch({ category: undefined })} className={`chip shrink-0 ${!category ? "border-accent bg-accent/10 text-accent" : "hover:border-accent"}`}>
+                  {t("shop.all")}
+                </button>
+                {cats.map((c) => (
+                  <button key={c.key} type="button" onClick={() => setSearch({ category: c.key })} className={`chip shrink-0 ${category === c.key ? "border-accent bg-accent/10 text-accent" : "hover:border-accent"}`}>
+                    {catLabel(c.key)}
+                  </button>
+                ))}
+              </nav>
+            ) : (
+              <span />
+            )}
+            <div className="flex gap-2">
+              <input
+                type="search"
+                className="field !rounded-full !py-2.5 sm:w-64"
+                placeholder={t("shop.search")}
+                aria-label={t("shop.search")}
+                defaultValue={q}
+                onChange={(e) => setSearch({ q: e.target.value || undefined })}
+              />
+              <select className="field !w-auto !rounded-full !py-2.5" aria-label={t("shop.sort")} value={sort} onChange={(e) => setSearch({ sort: e.target.value as (typeof SORTS)[number] })}>
+                {SORTS.map((s) => (
+                  <option key={s} value={s}>
+                    {t(`shop.sort.${s}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
           {list.length === 0 ? (
-            <p className="py-20 text-center text-neutral-500">{t("shop.empty")}</p>
+            <p className="py-20 text-center text-neutral-500">{q ? t("shop.noResults") : t("shop.empty")}</p>
           ) : (
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
               {list.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}
@@ -56,38 +103,5 @@ function ShopPage() {
         </div>
       </section>
     </PageShell>
-  );
-}
-
-export function ProductCard({ product: p }: { product: Product }) {
-  const { t, lang } = useI18n();
-  const add = useCart((s) => s.add);
-  const soldOut = p.stock !== null && p.stock <= 0;
-  return (
-    <article className="surface group flex flex-col overflow-hidden">
-      <Link to="/shop/$productId" params={{ productId: p.id }} className="relative block aspect-[4/5] overflow-hidden">
-        <img src={imageSrc(p.image)} alt={p.name} loading="lazy" className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
-        {p.kind === "made_to_order" ? (
-          <span className="chip absolute top-4 left-4 border-white/15 bg-black/60 text-[10px] backdrop-blur">{t("common.madeToOrder")}</span>
-        ) : null}
-      </Link>
-      <div className="flex flex-1 flex-col justify-between gap-4 p-5">
-        <div>
-          <Link to="/shop/$productId" params={{ productId: p.id }} className="font-semibold hover:text-accent">
-            {localized(lang, p.name, p.nameI18n)}
-          </Link>
-          <p className="mt-1 line-clamp-2 text-sm text-neutral-500">{localized(lang, p.description, p.descriptionI18n)}</p>
-        </div>
-        <div className="flex items-center justify-between">
-          <p className="text-sm">
-            {p.kind === "made_to_order" ? <span className="text-neutral-500">{t("common.from")} </span> : null}
-            <span className="font-display text-2xl text-accent">{money(p.price)}</span>
-          </p>
-          <button type="button" disabled={soldOut} onClick={() => add(p.id)} className="btn-gold !px-4 !py-2.5">
-            {soldOut ? t("common.soldOut") : t("shop.add")}
-          </button>
-        </div>
-      </div>
-    </article>
   );
 }

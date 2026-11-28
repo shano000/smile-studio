@@ -1,26 +1,27 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { StatusPill, statusTone } from "@/components/shop/ui";
-import { STYLE_3D_OPTIONS } from "@/components/shop/ProductModel.options";
+import { ContentEditor } from "@/components/admin/content";
+import { Overview } from "@/components/admin/dashboard";
+import { MediaLibrary } from "@/components/admin/media";
+import { ActivityLog, Customers, Inventory } from "@/components/admin/operations";
+import { Products } from "@/components/admin/products";
+import { Hint, L, Panel, SaveBar, Toggle, mailto, num, statusLabel, useAdminData, useRefresh, type Data } from "@/components/admin/shared";
 import { DAY_NAMES, formatDate, formatTime } from "@/lib/i18n";
 import { ThemeToggle } from "@/lib/theme";
 import {
   adminBooking,
-  adminDeleteProduct,
   adminDeleteService,
   adminLoad,
   adminLogin,
   adminLogout,
   adminOrder,
   adminSavePricing,
-  adminSaveProduct,
   adminSaveService,
   adminSaveSettings,
   adminStatus,
   adminTicket,
 } from "@/lib/shop/api";
-import { BUILT_IN_IMAGES, imageSrc } from "@/lib/shop/images";
 import {
   BOOKING_STATUSES,
   ORDER_STATUSES,
@@ -29,7 +30,6 @@ import {
   type BusinessSettings,
   type Order,
   type Pricing,
-  type Product,
   type Service,
   type Ticket,
 } from "@/lib/shop/types";
@@ -40,8 +40,31 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-const TABS = ["Overview", "Bookings", "Orders", "Products", "Services", "Pricing", "Business", "Inbox"] as const;
+const NAV = [
+  { group: "", tabs: ["Overview"] },
+  { group: "Sell", tabs: ["Orders", "Customers", "Bookings", "Inbox"] },
+  { group: "Catalog", tabs: ["Products", "Inventory", "Pricing", "Services"] },
+  { group: "Website", tabs: ["Content", "Media", "Business"] },
+  { group: "Records", tabs: ["Activity"] },
+] as const;
+const TABS = NAV.flatMap((g) => g.tabs);
 type Tab = (typeof TABS)[number];
+
+const ICONS: Record<Tab, string> = {
+  Overview: "◎",
+  Orders: "◈",
+  Customers: "☺",
+  Bookings: "◷",
+  Inbox: "✉",
+  Products: "▣",
+  Inventory: "▤",
+  Pricing: "$",
+  Services: "✦",
+  Content: "✎",
+  Media: "▧",
+  Business: "⚙",
+  Activity: "≡",
+};
 
 function AdminPage() {
   const status = Route.useLoaderData();
@@ -108,33 +131,24 @@ function Login() {
 
 /* ---------------- dashboard ---------------- */
 
-type Data = Awaited<ReturnType<typeof adminLoad>>;
-
-function useAdminData() {
-  return useQuery({ queryKey: ["admin"], queryFn: () => adminLoad(), refetchInterval: 60_000 });
-}
-
-function useRefresh() {
-  const qc = useQueryClient();
-  const router = useRouter();
-  return async () => {
-    await qc.invalidateQueries({ queryKey: ["admin"] });
-    await router.invalidate(); // public pages pick up new prices/settings
-  };
-}
-
 function Dashboard() {
   const router = useRouter();
   const { data, isLoading, error } = useAdminData();
   const [tab, setTab] = useState<Tab>("Overview");
 
   useEffect(() => {
-    const h = window.location.hash.slice(1) as Tab;
-    if (TABS.includes(h)) setTab(h);
+    const read = () => {
+      const h = window.location.hash.slice(1) as Tab;
+      if ((TABS as readonly string[]).includes(h)) setTab(h);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
   }, []);
   const go = (t: Tab) => {
     setTab(t);
     history.replaceState(null, "", `#${t}`);
+    window.scrollTo({ top: 0 });
   };
 
   if (error) {
@@ -145,28 +159,34 @@ function Dashboard() {
     );
   }
 
-  const counts = data
+  const low = data ? data.catalog.products.filter((p) => {
+        const st = p.variants?.length ? (p.variants.some((v) => v.stock === null) ? null : p.variants.reduce((n, v) => n + (v.stock ?? 0), 0)) : p.stock;
+        return st !== null && st <= (p.lowStockAt ?? 3);
+      }).length
+    : 0;
+  const counts: Partial<Record<Tab, number>> = data
     ? {
         Bookings: data.bookings.filter((b) => b.status === "pending").length,
         Orders: data.orders.filter((o) => o.status === "awaiting_payment").length,
         Inbox: data.tickets.filter((t) => t.status === "open").length,
+        Inventory: low,
       }
     : {};
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-xl">
+        <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <Link to="/" className="font-display text-2xl">
               {data?.catalog.settings.name ?? "WAYS"}
               <span className="text-accent">.</span>
             </Link>
-            <span className="chip">Owner</span>
+            <span className="chip">Admin</span>
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <a href="/" target="_blank" rel="noreferrer" className="chip hover:border-accent">
+            <a href="/" target="_blank" rel="noreferrer" className="chip hidden hover:border-accent sm:inline-flex">
               View site ↗
             </a>
             <button
@@ -181,177 +201,75 @@ function Dashboard() {
             </button>
           </div>
         </div>
-        <nav className="no-scrollbar mx-auto flex max-w-[1400px] gap-1 overflow-x-auto px-4 pb-2 sm:px-6" aria-label="Dashboard">
+        {/* phones / tablets: one scrolling row */}
+        <nav className="no-scrollbar flex gap-1 overflow-x-auto px-4 pb-2 lg:hidden" aria-label="Admin sections">
           {TABS.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => go(t)}
-              className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold tracking-wide transition-colors ${tab === t ? "bg-accent text-accent-foreground" : "text-neutral-400 hover:bg-white/5 hover:text-foreground"}`}
-            >
-              {t}
-              {counts[t as keyof typeof counts] ? <span className="ml-1.5 rounded-full bg-black/30 px-1.5">{counts[t as keyof typeof counts]}</span> : null}
-            </button>
+            <TabButton key={t} t={t} active={tab === t} count={counts[t]} onClick={() => go(t)} />
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6">
-        {isLoading || !data ? (
-          <p className="text-neutral-500">Loading…</p>
-        ) : (
-          <>
-            {tab === "Overview" && <Overview data={data} go={go} />}
-            {tab === "Bookings" && <Bookings data={data} />}
-            {tab === "Orders" && <Orders data={data} />}
-            {tab === "Products" && <Products data={data} />}
-            {tab === "Services" && <Services data={data} />}
-            {tab === "Pricing" && <PricingEditor data={data} />}
-            {tab === "Business" && <BusinessEditor data={data} />}
-            {tab === "Inbox" && <Inbox data={data} />}
-          </>
-        )}
-      </main>
-    </div>
-  );
-}
-
-/* ---------------- shared bits ---------------- */
-
-function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="surface p-5 sm:p-6">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-3xl tracking-tight">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function L({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
-  return (
-    <label className={`block ${className}`}>
-      <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-400">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm">
-      <span className={`relative h-6 w-11 rounded-full transition-colors ${checked ? "bg-accent" : "bg-white/15"}`}>
-        <input type="checkbox" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${checked ? "left-[1.375rem]" : "left-0.5"}`} />
-      </span>
-      {label}
-    </label>
-  );
-}
-
-function SaveBar({ dirty, busy, onSave, msg }: { dirty: boolean; busy: boolean; onSave: () => void; msg: string }) {
-  return (
-    <div className="sticky bottom-4 z-20 mt-6 flex items-center justify-end gap-4 rounded-full border border-border bg-background/90 px-4 py-2 backdrop-blur">
-      <span className="text-xs text-neutral-400">{msg || (dirty ? "Unsaved changes" : "All changes saved")}</span>
-      <button type="button" className="btn-gold !py-2.5" disabled={!dirty || busy} onClick={onSave}>
-        {busy ? "Saving…" : "Save changes"}
-      </button>
-    </div>
-  );
-}
-
-const num = (v: string) => (v === "" ? 0 : Number(v));
-
-function mailto(to: string, subject: string, body: string) {
-  return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}
-
-function statusLabel(s: string) {
-  return s.replace(/_/g, " ");
-}
-
-/* ---------------- overview ---------------- */
-
-function Overview({ data, go }: { data: Data; go: (t: Tab) => void }) {
-  const today = new Date().toISOString().slice(0, 10);
-  const week = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
-  const upcoming = data.bookings
-    .filter((b) => (b.status === "confirmed" || b.status === "pending") && b.date >= today && b.date <= week)
-    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const collected = data.orders.reduce((n, o) => n + (o.payment.paidAmount || 0), 0);
-  const s = data.catalog.settings;
-  const checklist = [
-    { ok: data.storage.ready, label: `Saving data (${data.storage.kind})`, fix: "Connect a database — see STORE-SETUP.md" },
-    { ok: data.stripe, label: "Card payments (Stripe)", fix: "Add STRIPE_SECRET_KEY to take payments online" },
-    { ok: Boolean(s.contact.email), label: "Business email", fix: "Business tab → Contact", tab: "Business" as Tab },
-    { ok: Boolean(s.contact.phone), label: "Business phone", fix: "Business tab → Contact", tab: "Business" as Tab },
-    { ok: Boolean(s.contact.address), label: "Studio address", fix: "Business tab → Contact", tab: "Business" as Tab },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Bookings to confirm" value={data.bookings.filter((b) => b.status === "pending").length} onClick={() => go("Bookings")} />
-        <Stat label="Orders awaiting payment" value={data.orders.filter((o) => o.status === "awaiting_payment").length} onClick={() => go("Orders")} />
-        <Stat label="Open messages" value={data.tickets.filter((t) => t.status === "open").length} onClick={() => go("Inbox")} />
-        <Stat label="Collected (all time)" value={money(collected)} />
-      </div>
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <Panel title="Next 7 days">
-          {upcoming.length === 0 ? (
-            <p className="text-sm text-neutral-500">No appointments in the next week.</p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {upcoming.map((b) => (
-                <li key={b.id} className="flex items-center justify-between gap-4 py-3 text-sm">
-                  <div>
-                    <p className="font-semibold">
-                      {formatDate("en", b.date)} · {formatTime(b.time)}
-                    </p>
-                    <p className="text-neutral-400">
-                      {b.serviceName} — {b.name}
-                    </p>
-                  </div>
-                  <StatusPill tone={statusTone(b.status)}>{statusLabel(b.status)}</StatusPill>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-        <Panel title="Setup checklist">
-          <ul className="space-y-3 text-sm">
-            {checklist.map((c) => (
-              <li key={c.label} className="flex items-start gap-3">
-                <span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px] ${c.ok ? "bg-emerald-400/20 text-emerald-300" : "bg-accent/15 text-accent"}`}>{c.ok ? "✓" : "!"}</span>
-                <span>
-                  {c.label}
-                  {!c.ok ? (
-                    c.tab ? (
-                      <button type="button" onClick={() => go(c.tab!)} className="block text-xs text-accent hover:underline">
-                        {c.fix}
+      <div className="mx-auto flex max-w-[1600px]">
+        <aside className="sticky top-[61px] hidden h-[calc(100vh-61px)] w-56 shrink-0 overflow-y-auto border-r border-border px-3 py-6 lg:block">
+          <nav aria-label="Admin sections" className="space-y-5">
+            {NAV.map((g) => (
+              <div key={g.group || "home"}>
+                {g.group ? <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-500">{g.group}</p> : null}
+                <ul className="space-y-0.5">
+                  {g.tabs.map((t) => (
+                    <li key={t}>
+                      <button
+                        type="button"
+                        onClick={() => go(t)}
+                        aria-current={tab === t ? "page" : undefined}
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors ${tab === t ? "bg-accent/15 font-semibold text-accent" : "text-neutral-400 hover:bg-white/5 hover:text-foreground"}`}
+                      >
+                        <span className="w-4 text-center opacity-80">{ICONS[t]}</span>
+                        <span className="flex-1">{t}</span>
+                        {counts[t] ? <span className="rounded-full bg-accent px-1.5 text-[10px] font-bold text-accent-foreground">{counts[t]}</span> : null}
                       </button>
-                    ) : (
-                      <span className="block text-xs text-neutral-500">{c.fix}</span>
-                    )
-                  ) : null}
-                </span>
-              </li>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
-        </Panel>
+          </nav>
+        </aside>
+        <main className="min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-8">
+          {isLoading || !data ? (
+            <p className="text-neutral-500">Loading…</p>
+          ) : (
+            <>
+              {tab === "Overview" && <Overview data={data} go={(t) => go(t as Tab)} />}
+              {tab === "Orders" && <Orders data={data} />}
+              {tab === "Customers" && <Customers data={data} />}
+              {tab === "Bookings" && <Bookings data={data} />}
+              {tab === "Inbox" && <Inbox data={data} />}
+              {tab === "Products" && <Products data={data} />}
+              {tab === "Inventory" && <Inventory data={data} />}
+              {tab === "Pricing" && <PricingEditor data={data} />}
+              {tab === "Services" && <Services data={data} />}
+              {tab === "Content" && <ContentEditor data={data} />}
+              {tab === "Media" && <MediaLibrary data={data} />}
+              {tab === "Business" && <BusinessEditor data={data} />}
+              {tab === "Activity" && <ActivityLog data={data} />}
+            </>
+          )}
+        </main>
       </div>
     </div>
   );
 }
 
-function Stat({ label, value, onClick }: { label: string; value: ReactNode; onClick?: () => void }) {
-  const Comp = onClick ? "button" : "div";
+function TabButton({ t, active, count, onClick }: { t: Tab; active: boolean; count?: number; onClick: () => void }) {
   return (
-    <Comp type={onClick ? "button" : undefined} onClick={onClick} className={`surface p-5 text-left ${onClick ? "transition-colors hover:!border-accent" : ""}`}>
-      <p className="text-xs uppercase tracking-[0.14em] text-neutral-400">{label}</p>
-      <p className="mt-2 font-display text-5xl text-accent">{value}</p>
-    </Comp>
+    <button
+      type="button"
+      onClick={onClick}
+      className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold tracking-wide transition-colors ${active ? "bg-accent text-accent-foreground" : "text-neutral-400 hover:bg-white/5 hover:text-foreground"}`}
+    >
+      {t}
+      {count ? <span className="ml-1.5 rounded-full bg-black/30 px-1.5">{count}</span> : null}
+    </button>
   );
 }
 
@@ -658,179 +576,6 @@ function OrderCard({ o }: { o: Order }) {
         </div>
       ) : null}
     </article>
-  );
-}
-
-/* ---------------- products ---------------- */
-
-const blankProduct = (): Product => ({
-  id: "",
-  name: "",
-  description: "",
-  nameI18n: {},
-  descriptionI18n: {},
-  category: "grillz",
-  kind: "made_to_order",
-  price: 0,
-  image: "asset:hero-grillz",
-  style3d: "",
-  stock: null,
-  featured: false,
-  active: true,
-  sort: 99,
-});
-
-function Products({ data }: { data: Data }) {
-  const [editing, setEditing] = useState<Product | null>(null);
-  const list = [...data.catalog.products].sort((a, b) => a.sort - b.sort);
-  return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_1fr]">
-      <Panel title="Products" action={<button type="button" className="btn-gold !py-2.5" onClick={() => setEditing(blankProduct())}>+ Add product</button>}>
-        <ul className="divide-y divide-border">
-          {list.map((p) => (
-            <li key={p.id}>
-              <button type="button" onClick={() => setEditing(p)} className={`flex w-full items-center gap-4 py-3 text-left ${editing?.id === p.id ? "text-accent" : ""}`}>
-                <img src={imageSrc(p.image)} alt="" className="size-12 rounded-lg object-cover" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{p.name}</span>
-                  <span className="text-xs text-neutral-500">
-                    {p.kind === "made_to_order" ? "from " : ""}
-                    {money(p.price)} · {p.category}
-                    {p.stock !== null ? ` · ${p.stock} in stock` : ""}
-                  </span>
-                </span>
-                {!p.active ? <span className="chip text-neutral-500">hidden</span> : p.featured ? <span className="chip text-accent">featured</span> : null}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </Panel>
-      {editing ? <ProductForm key={editing.id || "new"} initial={editing} onDone={() => setEditing(null)} /> : <Hint text="Pick a product to edit, or add a new one." />}
-    </div>
-  );
-}
-
-function Hint({ text }: { text: string }) {
-  return <div className="surface grid min-h-40 place-items-center p-6 text-sm text-neutral-500">{text}</div>;
-}
-
-function ProductForm({ initial, onDone }: { initial: Product; onDone: () => void }) {
-  const refresh = useRefresh();
-  const [p, setP] = useState<Product>(initial);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const set = (patch: Partial<Product>) => setP((x) => ({ ...x, ...patch }));
-  const usingUrl = !p.image.startsWith("asset:");
-
-  async function save() {
-    setBusy(true);
-    setErr("");
-    try {
-      await adminSaveProduct({ data: { ...p, style3d: p.style3d || undefined } });
-      await refresh();
-      onDone();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message.slice(0, 200) : "Couldn't save. Check the fields.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Panel title={initial.id ? "Edit product" : "New product"}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <L label="Name" className="sm:col-span-2">
-          <input className="field" value={p.name} onChange={(e) => set({ name: e.target.value })} />
-        </L>
-        <L label="Description" className="sm:col-span-2">
-          <textarea rows={3} className="field" value={p.description} onChange={(e) => set({ description: e.target.value })} />
-        </L>
-        <L label="Price ($)">
-          <input type="number" min={0} step="0.01" className="field" value={p.price} onChange={(e) => set({ price: num(e.target.value) })} />
-        </L>
-        <L label="How it's sold">
-          <select className="field" value={p.kind} onChange={(e) => set({ kind: e.target.value as Product["kind"] })}>
-            <option value="made_to_order">Made to order (deposit, price is “from”)</option>
-            <option value="fixed">Fixed price (paid in full)</option>
-          </select>
-        </L>
-        <L label="Category">
-          <select className="field" value={p.category} onChange={(e) => set({ category: e.target.value as Product["category"] })}>
-            <option value="grillz">Grillz</option>
-            <option value="kits">Kits</option>
-            <option value="care">Care</option>
-            <option value="other">Other</option>
-          </select>
-        </L>
-        <L label="Stock (blank = unlimited / made to order)">
-          <input type="number" min={0} className="field" value={p.stock ?? ""} onChange={(e) => set({ stock: e.target.value === "" ? null : Math.max(0, Math.floor(num(e.target.value))) })} />
-        </L>
-        <L label="Photo" className="sm:col-span-2">
-          <div className="flex gap-3">
-            <img src={imageSrc(p.image)} alt="" className="size-20 shrink-0 rounded-xl object-cover" />
-            <div className="flex-1 space-y-2">
-              <select className="field" value={usingUrl ? "url" : p.image} onChange={(e) => set({ image: e.target.value === "url" ? "https://" : e.target.value })}>
-                {Object.entries(BUILT_IN_IMAGES).map(([k, v]) => (
-                  <option key={k} value={`asset:${k}`}>
-                    {v.label}
-                  </option>
-                ))}
-                <option value="url">Use an image link (https://…)</option>
-              </select>
-              {usingUrl ? <input className="field" placeholder="https://…" value={p.image} onChange={(e) => set({ image: e.target.value })} /> : null}
-            </div>
-          </div>
-        </L>
-        <L label="3D preview style (optional)">
-          <select className="field" value={p.style3d ?? ""} onChange={(e) => set({ style3d: e.target.value })}>
-            <option value="">None</option>
-            {STYLE_3D_OPTIONS.map((s) => (
-              <option key={s} value={s}>
-                {s.replace(/([a-z])([A-Z])/g, "$1 $2")}
-              </option>
-            ))}
-          </select>
-        </L>
-        <L label="Sort order (lower shows first)">
-          <input type="number" min={0} className="field" value={p.sort} onChange={(e) => set({ sort: Math.floor(num(e.target.value)) })} />
-        </L>
-        <TranslationFields
-          name={p.nameI18n ?? {}}
-          desc={p.descriptionI18n ?? {}}
-          onName={(v) => set({ nameI18n: v })}
-          onDesc={(v) => set({ descriptionI18n: v })}
-        />
-        <div className="flex flex-wrap gap-6 sm:col-span-2">
-          <Toggle checked={p.active} onChange={(v) => set({ active: v })} label="Show in shop" />
-          <Toggle checked={p.featured} onChange={(v) => set({ featured: v })} label="Feature on home page" />
-        </div>
-      </div>
-      {err ? <p className="mt-4 text-sm text-red-300">{err}</p> : null}
-      <div className="mt-6 flex flex-wrap justify-between gap-2">
-        <div className="flex gap-2">
-          <button type="button" className="btn-gold !py-2.5" disabled={busy || !p.name.trim()} onClick={save}>
-            {busy ? "Saving…" : "Save product"}
-          </button>
-          <button type="button" className="btn-ghost !py-2.5" onClick={onDone}>
-            Cancel
-          </button>
-        </div>
-        {initial.id ? (
-          <button
-            type="button"
-            className="text-xs text-red-300 hover:underline"
-            onClick={async () => {
-              if (!confirm(`Delete “${initial.name}”? To hide it temporarily, switch off “Show in shop” instead.`)) return;
-              await adminDeleteProduct({ data: { id: initial.id } });
-              await refresh();
-              onDone();
-            }}
-          >
-            Delete product
-          </button>
-        ) : null}
-      </div>
-    </Panel>
   );
 }
 

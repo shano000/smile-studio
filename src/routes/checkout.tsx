@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { checkoutCart } from "@/lib/shop/api";
 import { cartTotals, useCart, useCatalog } from "@/lib/shop/cart";
 import { imageSrc } from "@/lib/shop/images";
-import { localized, money } from "@/lib/shop/types";
+import { localized, money, productCover } from "@/lib/shop/types";
 
 export const Route = createFileRoute("/checkout")({
   head: () => ({ meta: [{ title: "Checkout — WAYS" }, { name: "robots", content: "noindex" }] }),
@@ -33,7 +33,7 @@ function CheckoutPage() {
     setError(null);
     try {
       const res = await checkoutCart({
-        data: { items: totals.rows.map((r) => ({ productId: r.product.id, qty: r.line.qty })), contact, lang, website: hp || undefined },
+        data: { items: totals.rows.map((r) => ({ productId: r.product.id, variantId: r.variant?.id, qty: r.line.qty })), contact, lang, website: hp || undefined },
       });
       if (!res.ok) {
         setError(res.error);
@@ -96,17 +96,17 @@ function CheckoutPage() {
             <aside className="surface h-fit p-6 md:p-8 lg:sticky lg:top-24">
               <p className="eyebrow">{t("checkout.summary")}</p>
               <ul className="mt-5 space-y-4">
-                {totals.rows.map(({ line, product }) => (
-                  <li key={product.id} className="flex items-center gap-3">
-                    <img src={imageSrc(product.image)} alt="" className="size-14 rounded-lg object-cover" />
+                {totals.rows.map(({ key, line, product, variant, unitPrice }) => (
+                  <li key={key} className="flex items-center gap-3">
+                    <img src={imageSrc(productCover(product))} alt="" className="size-14 rounded-lg object-cover" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold">{localized(lang, product.name, product.nameI18n)}</p>
                       <p className="text-xs text-neutral-500">
-                        × {line.qty}
+                        {variant ? `${variant.name} · ` : ""}× {line.qty}
                         {product.kind === "made_to_order" ? ` · ${settings.payments.depositPercent}% ${t("common.deposit")}` : ""}
                       </p>
                     </div>
-                    <span className="text-sm tabular-nums">{money(product.price * line.qty)}</span>
+                    <span className="text-sm tabular-nums">{money(unitPrice * line.qty)}</span>
                   </li>
                 ))}
               </ul>

@@ -1,10 +1,18 @@
-import type { BusinessSettings, Pricing, Product, Service } from "./types";
+import type { BusinessSettings, Category, DashboardLayout, Pricing, Product, Service, SiteContent } from "./types";
 
 // Starting content, taken from what the site already said. The owner edits all of it
 // in /admin; nothing here is a claim the business has not already made publicly.
 
+export const DEFAULT_CATEGORIES: Category[] = [
+  { key: "grillz", label: "Grillz" },
+  { key: "kits", label: "Kits", labelI18n: { es: "Kits", ht: "Kit" } },
+  { key: "care", label: "Care", labelI18n: { es: "Cuidado", ht: "Swen" } },
+  { key: "other", label: "Other", labelI18n: { es: "Otros", ht: "Lòt" } },
+];
+
 export const DEFAULT_SETTINGS: BusinessSettings = {
   name: "WAYS",
+  categories: DEFAULT_CATEGORIES,
   tagline: "Why Aren't You Smiling? — custom grillz, hand-finished in Florida.",
   announcement: "",
   about: {
@@ -270,4 +278,66 @@ export const DEFAULT_PRICING: Pricing = {
     "gem-set": { name: "Gem-Set (VS)", addon: 650, active: true },
   },
   impressionKitFee: 45,
+};
+
+const blank = () => ({ en: "" });
+
+// Every text field starts blank, which means "use the built-in wording" (already translated).
+export const DEFAULT_CONTENT: SiteContent = {
+  home: {
+    sections: [
+      { id: "hero", enabled: true },
+      { id: "featured", enabled: true },
+      { id: "studio", enabled: true },
+      { id: "services", enabled: true },
+      { id: "marquee", enabled: true },
+      { id: "process", enabled: true },
+      { id: "story", enabled: true },
+      { id: "visit", enabled: true },
+      { id: "cta", enabled: true },
+    ],
+    hero: { eyebrow: blank(), title1: blank(), title2: blank(), lede: blank(), media: null, overlay: 50 },
+    featuredTitle: blank(),
+    featuredSub: blank(),
+    trust: [blank(), blank(), blank(), blank()],
+    process: [
+      { title: blank(), body: blank() },
+      { title: blank(), body: blank() },
+      { title: blank(), body: blank() },
+      { title: blank(), body: blank() },
+    ],
+    storyMedia: null,
+    visitMedia: null,
+    finalTitle: blank(),
+  },
+  gallery: {
+    title: blank(),
+    eyebrow: blank(),
+    items: [
+      { id: "g1", src: "asset:hero-grillz", kind: "image", alt: "Macro gold grillz", size: "large" },
+      { id: "g2", src: "asset:editorial-smile", kind: "image", alt: "Editorial portrait with grillz", size: "tall" },
+      { id: "g3", src: "asset:style-bottom-set", kind: "image", alt: "Bottom set gold grillz", size: "normal" },
+      { id: "g4", src: "asset:style-single-fang", kind: "image", alt: "Diamond single fang", size: "normal" },
+      { id: "g5", src: "asset:style-custom-bridge", kind: "image", alt: "Custom bridge two-tone", size: "normal" },
+      { id: "g6", src: "asset:craftsmanship", kind: "image", alt: "Craftsmanship in the studio", size: "normal" },
+      { id: "g7", src: "asset:materials-lineup", kind: "image", alt: "Materials lineup", size: "wide" },
+    ],
+  },
+  pages: {},
+};
+
+export const DEFAULT_DASHBOARD: DashboardLayout = {
+  range: 30,
+  widgets: [
+    { id: "kpis", enabled: true, wide: true },
+    { id: "revenue", enabled: true, wide: true },
+    { id: "upcoming", enabled: true, wide: false },
+    { id: "recentOrders", enabled: true, wide: false },
+    { id: "lowStock", enabled: true, wide: false },
+    { id: "inbox", enabled: true, wide: false },
+    { id: "topProducts", enabled: true, wide: false },
+    { id: "newCustomers", enabled: true, wide: false },
+    { id: "activity", enabled: true, wide: false },
+    { id: "checklist", enabled: true, wide: false },
+  ],
 };

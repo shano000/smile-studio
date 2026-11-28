@@ -17,8 +17,17 @@ export const BUILT_IN_IMAGES: Record<string, { src: string; label: string }> = {
   craftsmanship: { src: craftsmanship, label: "Craftsmanship" },
 };
 
-export function imageSrc(image: string) {
+export function imageSrc(image: string | undefined | null) {
+  if (!image) return hero;
   if (image.startsWith("asset:")) return BUILT_IN_IMAGES[image.slice(6)]?.src ?? hero;
-  if (/^https:\/\//.test(image)) return image;
+  if (/^https:\/\//.test(image) || /^\/api\/media\//.test(image)) return image;
   return hero;
+}
+
+/** Like imageSrc, but for videos and anything else: no fallback picture. */
+export function mediaUrl(src: string | undefined | null) {
+  if (!src) return "";
+  if (src.startsWith("asset:")) return BUILT_IN_IMAGES[src.slice(6)]?.src ?? "";
+  if (/^https:\/\//.test(src) || /^\/api\/media\//.test(src)) return src;
+  return "";
 }

@@ -7,7 +7,9 @@ import { z } from "zod";
 import * as shop from "@/server/shop";
 import * as auth from "@/server/auth";
 import * as payments from "@/server/payments";
-import type { BusinessSettings, Pricing, Product, Service } from "./types";
+import * as media from "@/server/media";
+import { log as logActivity } from "@/server/activity";
+import type { BusinessSettings, DashboardLayout, Pricing, Product, Service, SiteContent } from "./types";
 import { BOOKING_STATUSES, ORDER_STATUSES } from "./types";
 
 type Fail = { ok: false; error: string };
@@ -94,7 +96,7 @@ async function startPayment(order: Awaited<ReturnType<typeof shop.createShopOrde
 export const checkoutCart = createServerFn({ method: "POST" })
   .validator(
     z.object({
-      items: z.array(z.object({ productId: id, qty: z.number().int().min(1).max(20) })).min(1).max(30),
+      items: z.array(z.object({ productId: id, variantId: id.optional(), qty: z.number().int().min(1).max(20) })).min(1).max(30),
       contact: contactSchema,
       lang,
       website: z.string().max(0).optional(),
@@ -197,7 +199,11 @@ export const adminStatus = createServerFn({ method: "GET" }).handler(async () =>
 
 export const adminLogin = createServerFn({ method: "POST" })
   .validator(z.object({ password: z.string().min(1).max(200) }))
-  .handler(async ({ data }) => auth.login(data.password));
+  .handler(async ({ data }) => {
+    const res = await auth.login(data.password);
+    if (res.ok) await logActivity({ kind: "admin.login", actor: "owner", summary: "Owner signed in" });
+    return res;
+  });
 
 export const adminLogout = createServerFn({ method: "POST" }).handler(async () => {
   auth.logout();
@@ -297,21 +303,62 @@ export const adminDeleteService = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** A picture/video location: built-in photo, a file uploaded to this site, or an https link. */
+const mediaSrc = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine((v) => /^asset:[a-z0-9-]+$/.test(v) || /^\/api\/media\/[a-f0-9]{24}\.[a-z0-9]{3,4}$/.test(v) || /^https:\/\/[^\s"'<>]+$/.test(v), "Use a built-in photo, an uploaded file or an https:// link");
+const mediaRef = z.object({
+  src: mediaSrc,
+  kind: z.enum(["image", "video"]),
+  alt: text(300).optional(),
+  poster: z.union([mediaSrc, z.literal("")]).optional(),
+});
+const slugKey = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
+
 const productSchema = z.object({
   id: z.union([id, z.literal("")]),
   name: required(120),
   description: text(2000),
   nameI18n: i18nSchema,
   descriptionI18n: i18nSchema,
-  category: z.enum(["grillz", "kits", "care", "other"]),
+  details: text(8000).optional(),
+  detailsI18n: z.object({ es: text(8000).optional(), ht: text(8000).optional() }).optional(),
+  highlights: z.array(required(200)).max(12).optional(),
+  specs: z.array(z.object({ label: required(60), value: required(300) })).max(30).optional(),
+  category: slugKey,
+  tags: z.array(required(40)).max(20).optional(),
   kind: z.enum(["fixed", "made_to_order"]),
   price: money,
-  image: z.string().trim().max(1000).refine((v) => v === "" || v.startsWith("asset:") || /^https:\/\//.test(v), "Image must be a built-in photo or an https:// link"),
+  compareAtPrice: money.nullable().optional(),
+  sku: text(60).optional(),
+  image: z.union([mediaSrc, z.literal("")]),
+  media: z.array(mediaRef).max(24).optional(),
+  variants: z
+    .array(
+      z.object({
+        id: z.union([id, z.literal("")]),
+        name: required(80),
+        price: money.nullable(),
+        stock: z.number().int().min(0).max(100000).nullable(),
+        sku: text(60),
+        active: z.boolean(),
+      }),
+    )
+    .max(40)
+    .optional(),
+  optionLabel: text(40).optional(),
   style3d: text(40).optional(),
   stock: z.number().int().min(0).max(100000).nullable(),
+  lowStockAt: z.number().int().min(0).max(10000).optional(),
   featured: z.boolean(),
   active: z.boolean(),
   sort: z.number().int().min(0).max(9999),
+  seoTitle: text(120).optional(),
+  seoDescription: text(300).optional(),
+  createdAt: z.string().max(40).optional(),
+  updatedAt: z.string().max(40).optional(),
 });
 
 export const adminSaveProduct = createServerFn({ method: "POST" })
@@ -348,6 +395,7 @@ export const adminSavePricing = createServerFn({ method: "POST" })
 
 const settingsSchema = z.object({
   name: required(80),
+  categories: z.array(z.object({ key: slugKey, label: required(60), labelI18n: i18nSchema })).min(1).max(30).optional(),
   tagline: text(200),
   announcement: text(300),
   about: z.object({
@@ -393,5 +441,147 @@ export const adminSaveSettings = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await auth.requireAdmin();
     await shop.adminSaveSettings(data as BusinessSettings);
+    return { ok: true };
+  });
+
+/* ---------------- inventory ---------------- */
+
+export const adminAdjustStock = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      productId: id,
+      variantId: id.optional(),
+      mode: z.enum(["set", "add"]),
+      value: z.number().int().min(-100000).max(100000),
+      reason: text(200),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await auth.requireAdmin();
+    try {
+      return { ok: true as const, product: await shop.adminAdjustStock(data) };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+export const adminSetTracking = createServerFn({ method: "POST" })
+  .validator(z.object({ productId: id, variantId: id.optional(), tracked: z.boolean() }))
+  .handler(async ({ data }) => {
+    await auth.requireAdmin();
+    try {
+      return { ok: true as const, product: await shop.adminSetTracking(data.productId, data.variantId, data.tracked) };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+/* ---------------- customers ---------------- */
+
+export const adminSaveCustomer = createServerFn({ method: "POST" })
+  .validator(z.object({ email: z.string().trim().email().max(200), tags: z.array(text(40)).max(20), note: text(4000), vip: z.boolean() }))
+  .handler(async ({ data }) => {
+    await auth.requireAdmin();
+    return shop.adminSaveCustomer(data);
+  });
+
+/* ---------------- media library ---------------- */
+
+export const adminAddMediaLink = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      src: z.string().trim().url().startsWith("https://").max(1000),
+      kind: z.enum(["image", "video"]),
+      alt: text(300),
+      folder: text(60),
+      poster: z.union([mediaSrc, z.literal("")]).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await auth.requireAdmin();
+    return shop.adminAddMediaLink(data);
+  });
+
+export const adminUpdateMedia = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.string().regex(/^[a-f0-9]{24}$/), alt: text(300).optional(), folder: text(60).optional(), poster: z.union([mediaSrc, z.literal("")]).optional() }))
+  .handler(async ({ data }) => {
+    await auth.requireAdmin();
+    const { id: mediaId, ...patch } = data;
+    try {
+      return { ok: true as const, item: await shop.adminUpdateMedia(mediaId, patch) };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+export const adminDeleteMedia = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.string().regex(/^[a-f0-9]{24}$/) }))
+  .handler(async ({ data }) => {
+    await auth.requireAdmin();
+    const item = await media.deleteMedia(data.id);
+    if (item) await logActivity({ kind: "media.deleted", actor: "owner", summary: `Deleted ${item.name}` });
+    return { ok: true };
+  });
+
+/* ---------------- page content + dashboard ---------------- */
+
+const ltext = (max: number) => z.object({ en: text(max), es: text(max).optional(), ht: text(max).optional() });
+const optMedia = mediaRef.nullable();
+const blockId = z.string().regex(/^[a-z0-9-]{1,40}$/);
+const href = z.union([z.literal(""), z.string().trim().max(500).regex(/^(\/[^\s]*|https:\/\/[^\s"'<>]+|mailto:[^\s"'<>]+|tel:[+\d\s()-]+)$/)]);
+
+const blockSchema = z.discriminatedUnion("type", [
+  z.object({ id: blockId, type: z.literal("text"), eyebrow: ltext(120), title: ltext(200), body: ltext(4000), align: z.enum(["left", "center"]) }),
+  z.object({ id: blockId, type: z.literal("media"), media: optMedia, caption: ltext(300), wide: z.boolean() }),
+  z.object({
+    id: blockId,
+    type: z.literal("mediaText"),
+    media: optMedia,
+    eyebrow: ltext(120),
+    title: ltext(200),
+    body: ltext(4000),
+    cta: z.object({ label: ltext(60), href }),
+    flip: z.boolean(),
+  }),
+  z.object({ id: blockId, type: z.literal("gallery"), title: ltext(200), items: z.array(mediaRef).max(24) }),
+  z.object({ id: blockId, type: z.literal("products"), title: ltext(200), category: z.union([slugKey, z.literal("")]), limit: z.number().int().min(1).max(12) }),
+  z.object({ id: blockId, type: z.literal("banner"), text: ltext(300), href }),
+]);
+
+const contentSchema = z.object({
+  home: z.object({
+    sections: z.array(z.object({ id: blockId, enabled: z.boolean(), block: blockSchema.optional() })).max(40),
+    hero: z.object({ eyebrow: ltext(120), title1: ltext(80), title2: ltext(80), lede: ltext(600), media: optMedia, overlay: z.number().int().min(0).max(100) }),
+    featuredTitle: ltext(120),
+    featuredSub: ltext(300),
+    trust: z.array(ltext(80)).max(8),
+    process: z.array(z.object({ title: ltext(80), body: ltext(400) })).max(8),
+    storyMedia: optMedia,
+    visitMedia: optMedia,
+    finalTitle: ltext(200),
+  }),
+  gallery: z.object({
+    title: ltext(120),
+    eyebrow: ltext(60),
+    items: z.array(mediaRef.extend({ id: blockId, caption: text(300).optional(), size: z.enum(["normal", "wide", "tall", "large"]) })).max(120),
+  }),
+  pages: z.record(slugKey, z.object({ heroMedia: optMedia })),
+});
+
+export const adminSaveContent = createServerFn({ method: "POST" })
+  .validator(contentSchema)
+  .handler(async ({ data }) => {
+    await auth.requireAdmin();
+    await shop.adminSaveContent(data as SiteContent);
+    return { ok: true };
+  });
+
+const widgetId = z.enum(["kpis", "revenue", "upcoming", "recentOrders", "lowStock", "topProducts", "activity", "newCustomers", "inbox", "checklist"]);
+
+export const adminSaveDashboard = createServerFn({ method: "POST" })
+  .validator(z.object({ range: z.union([z.literal(7), z.literal(30), z.literal(90)]), widgets: z.array(z.object({ id: widgetId, enabled: z.boolean(), wide: z.boolean() })).max(20) }))
+  .handler(async ({ data }) => {
+    await auth.requireAdmin();
+    await shop.adminSaveDashboard(data as DashboardLayout);
     return { ok: true };
   });

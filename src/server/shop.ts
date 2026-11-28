@@ -2,9 +2,16 @@
 // Every price charged is recomputed here from stored pricing; the browser's numbers are never trusted.
 
 import { getRequestIP } from "@tanstack/react-start/server";
-import { DEFAULT_PRICING, DEFAULT_PRODUCTS, DEFAULT_SERVICES, DEFAULT_SETTINGS } from "@/lib/shop/defaults";
+import { DEFAULT_CATEGORIES, DEFAULT_CONTENT, DEFAULT_DASHBOARD, DEFAULT_PRICING, DEFAULT_PRODUCTS, DEFAULT_SERVICES, DEFAULT_SETTINGS } from "@/lib/shop/defaults";
 import {
   estimateCustom,
+  priceFor,
+  activeVariants,
+  type Activity,
+  type CustomerRecord,
+  type DashboardLayout,
+  type MediaItem,
+  type SiteContent,
   type Booking,
   type BookingStatus,
   type BusinessSettings,
@@ -22,12 +29,10 @@ import {
 import { getStore, newId, newRef } from "./storage";
 import { bookingWindow } from "@/lib/shop/dates";
 import { stripeConfigured } from "./payments";
+import { PublicError } from "./errors";
+import { log, recent } from "./activity";
 
-export class PublicError extends Error {
-  constructor(public code: string) {
-    super(code);
-  }
-}
+export { PublicError };
 
 const now = () => new Date().toISOString();
 
@@ -46,7 +51,27 @@ function mergeSettings(saved: Partial<BusinessSettings> | null): BusinessSetting
     policies: { ...d.policies, ...saved.policies },
     support: { ...d.support, ...saved.support },
     hours: saved.hours?.length === 7 ? saved.hours : d.hours,
+    categories: saved.categories?.length ? saved.categories : DEFAULT_CATEGORIES,
   };
+}
+
+function mergeContent(saved: Partial<SiteContent> | null): SiteContent {
+  const d = structuredClone(DEFAULT_CONTENT);
+  if (!saved) return d;
+  const home = { ...d.home, ...saved.home, hero: { ...d.home.hero, ...saved.home?.hero } };
+  // Keep the owner's order, and add any built-in section introduced after they last saved.
+  const sections = saved.home?.sections?.length ? [...saved.home.sections] : d.home.sections;
+  for (const def of d.home.sections) if (!sections.some((x) => x.id === def.id)) sections.push(def);
+  return {
+    home: { ...home, sections },
+    gallery: { ...d.gallery, ...saved.gallery },
+    pages: { ...d.pages, ...saved.pages },
+  };
+}
+
+export async function getContent() {
+  const store = await ensureSeeded();
+  return mergeContent(await store.get<SiteContent>("config", "content"));
 }
 
 async function ensureSeeded() {
@@ -80,14 +105,16 @@ const bySort = <T extends { sort: number }>(a: T, b: T) => a.sort - b.sort;
 
 export async function getCatalog(includeInactive = false): Promise<Catalog> {
   const store = await ensureSeeded();
-  const [settings, pricing, services, products] = await Promise.all([
+  const [settings, content, pricing, services, products] = await Promise.all([
     getSettings(),
+    getContent(),
     getPricing(),
     store.list<Service>("services"),
     store.list<Product>("products"),
   ]);
   return {
     settings,
+    content,
     pricing,
     services: services.filter((s) => includeInactive || s.active).sort(bySort),
     products: products.filter((p) => includeInactive || p.active).sort(bySort),
@@ -180,6 +207,7 @@ export async function createBooking(input: BookingInput) {
     updatedAt: t,
   };
   await store.put("bookings", booking.id, booking);
+  await log({ kind: "booking.created", actor: "customer", summary: `${booking.name} requested ${service.name} on ${booking.date} at ${booking.time}`, email: booking.email, ref: booking.ref });
   return { id: booking.id, ref: booking.ref };
 }
 
@@ -200,6 +228,7 @@ export async function cancelBookingByCustomer(id: string) {
   if (b.status !== "pending" && b.status !== "confirmed") throw new PublicError("cannot_cancel");
   b.status = "cancelled";
   b.updatedAt = now();
+  await log({ kind: "booking.cancelled", actor: "customer", summary: `${b.name} cancelled ${b.serviceName} (${b.date} ${b.time})`, email: b.email, ref: b.ref });
   await store.put("bookings", b.id, b);
   return publicBooking(b);
 }
@@ -208,52 +237,71 @@ export async function cancelBookingByCustomer(id: string) {
 
 export type ContactInput = Order["contact"];
 
-async function reserveStock(store: Awaited<ReturnType<typeof getStore>>, items: { product: Product; qty: number }[]) {
-  for (const { product, qty } of items) {
-    if (product.stock === null) continue;
-    if (product.stock < qty) throw new PublicError("out_of_stock");
+type Line = { product: Product; variantId?: string; qty: number };
+
+/** Apply a stock change (negative = take) to products and their variants. Throws before writing if anything is short. */
+async function changeStock(store: Awaited<ReturnType<typeof getStore>>, lines: { productId: string; variantId?: string; qty: number }[], sign: -1 | 1) {
+  const touched = new Map<string, Product>();
+  for (const l of lines) {
+    const p = touched.get(l.productId) ?? (await store.get<Product>("products", l.productId));
+    if (!p) continue;
+    touched.set(p.id, p);
+    if (l.variantId && p.variants?.length) {
+      const v = p.variants.find((x) => x.id === l.variantId);
+      if (!v || v.stock === null) continue;
+      if (sign < 0 && v.stock < l.qty) throw new PublicError("out_of_stock");
+      v.stock += sign * l.qty;
+    } else if (p.stock !== null) {
+      if (sign < 0 && p.stock < l.qty) throw new PublicError("out_of_stock");
+      p.stock += sign * l.qty;
+    }
   }
-  for (const { product, qty } of items) {
-    if (product.stock === null) continue;
-    await store.put("products", product.id, { ...product, stock: product.stock - qty });
-  }
+  for (const p of touched.values()) await store.put("products", p.id, { ...p, updatedAt: now() });
 }
 
-export async function createShopOrder(cart: { productId: string; qty: number }[], contact: ContactInput, lang: Lang) {
+export async function createShopOrder(cart: { productId: string; variantId?: string; qty: number }[], contact: ContactInput, lang: Lang) {
   throttle("order");
   const store = await writableStore();
   const settings = await getSettings();
   if (!cart.length) throw new PublicError("empty_cart");
 
-  const lines: { product: Product; qty: number }[] = [];
+  const lines: Line[] = [];
   for (const c of cart) {
     const product = await store.get<Product>("products", c.productId);
     if (!product || !product.active) throw new PublicError("product_unavailable");
-    lines.push({ product, qty: c.qty });
+    if (activeVariants(product).length) {
+      if (!c.variantId || !activeVariants(product).some((v) => v.id === c.variantId)) throw new PublicError("choose_option");
+    }
+    lines.push({ product, variantId: activeVariants(product).length ? c.variantId : undefined, qty: c.qty });
   }
 
   const pct = settings.payments.depositPercent;
   let subtotal = 0;
   let dueNow = 0;
-  for (const { product, qty } of lines) {
-    const line = product.price * qty;
+  const items = lines.map(({ product, variantId, qty }) => {
+    const { price, variant } = priceFor(product, variantId);
+    const line = price * qty;
     subtotal += line;
     dueNow += product.kind === "made_to_order" ? Math.round((line * pct) / 100) : line;
-  }
+    return {
+      productId: product.id,
+      variantId: variant?.id,
+      name: product.name,
+      variantName: variant?.name,
+      sku: variant?.sku || product.sku || undefined,
+      unitPrice: price,
+      qty,
+      kind: product.kind,
+    };
+  });
 
-  await reserveStock(store, lines);
+  await changeStock(store, items, -1);
   const t = now();
   const order: Order = {
     id: newId(),
     ref: newRef("WAYS"),
     source: "shop",
-    items: lines.map(({ product, qty }) => ({
-      productId: product.id,
-      name: product.name,
-      unitPrice: product.price,
-      qty,
-      kind: product.kind,
-    })),
+    items,
     subtotal,
     amountDueNow: dueNow,
     balanceLater: subtotal - dueNow,
@@ -268,6 +316,14 @@ export async function createShopOrder(cart: { productId: string; qty: number }[]
     updatedAt: t,
   };
   await store.put("orders", order.id, order);
+  await log({
+    kind: "order.created",
+    actor: "customer",
+    summary: `${contact.name} placed ${order.ref} — ${items.map((i) => `${i.qty}× ${i.name}${i.variantName ? ` (${i.variantName})` : ""}`).join(", ")}`,
+    email: contact.email,
+    ref: order.ref,
+    amount: subtotal,
+  });
   return order;
 }
 
@@ -307,6 +363,7 @@ export async function createCustomOrder(design: CustomDesign, contact: ContactIn
     updatedAt: t,
   };
   await store.put("orders", order.id, order);
+  await log({ kind: "order.created", actor: "customer", summary: `${contact.name} reserved a custom design (${order.ref})`, email: contact.email, ref: order.ref, amount: order.subtotal });
   return order;
 }
 
@@ -341,6 +398,7 @@ export async function markOrderPaid(orderId: string, amount: number, sessionId?:
   };
   order.status = order.balanceLater > 0 ? "deposit_paid" : "paid";
   await saveOrder(order);
+  await log({ kind: "order.paid", actor: sessionId ? "customer" : "owner", summary: `${order.ref} paid ${amount}`, email: order.contact.email, ref: order.ref, amount });
   return order;
 }
 
@@ -352,6 +410,7 @@ export async function createTicket(input: { name: string; email: string; topic: 
   const t = now();
   const ticket: Ticket = { id: newId(), ref: newRef("SUP"), ...input, status: "open", ownerNote: "", createdAt: t, updatedAt: t };
   await store.put("tickets", ticket.id, ticket);
+  await log({ kind: "ticket.created", actor: "customer", summary: `${ticket.name}: ${ticket.topic}`, email: ticket.email, ref: ticket.ref });
   return { ref: ticket.ref };
 }
 
@@ -359,10 +418,14 @@ export async function createTicket(input: { name: string; email: string; topic: 
 
 export async function adminDashboard() {
   const store = await ensureSeeded();
-  const [bookings, orders, tickets] = await Promise.all([
+  const [bookings, orders, tickets, records, media, activity, layout] = await Promise.all([
     store.list<Booking>("bookings"),
     store.list<Order>("orders"),
     store.list<Ticket>("tickets"),
+    store.list<CustomerRecord>("customers"),
+    listMedia(),
+    recent(),
+    getDashboardLayout(),
   ]);
   const desc = (a: { createdAt: string }, b: { createdAt: string }) => b.createdAt.localeCompare(a.createdAt);
   return {
@@ -371,6 +434,10 @@ export async function adminDashboard() {
     bookings: bookings.sort(desc),
     orders: orders.sort(desc),
     tickets: tickets.sort(desc),
+    customers: buildCustomers(orders, bookings, tickets, records),
+    media,
+    activity: activity as Activity[],
+    layout,
   };
 }
 
@@ -386,8 +453,10 @@ export async function adminUpdateBooking(id: string, patch: { status?: BookingSt
     );
     if (clash) throw new PublicError("slot_taken");
   }
+  const before = b.status;
   Object.assign(b, patch, { updatedAt: now() });
   await store.put("bookings", b.id, b);
+  await log({ kind: "booking.updated", actor: "owner", summary: `${b.ref} ${before !== b.status ? `${before} → ${b.status}` : "updated"}`, email: b.email, ref: b.ref });
   return b;
 }
 
@@ -400,14 +469,20 @@ export async function adminUpdateOrder(id: string, patch: { status?: OrderStatus
     o.payment = { ...o.payment, paidAmount: markPaidAmount, paidAt: now() };
   }
   // Put reserved stock back when an unpaid order is cancelled.
-  if (rest.status === "cancelled" && o.status !== "cancelled") {
-    for (const it of o.items) {
-      const p = await store.get<Product>("products", it.productId);
-      if (p && p.stock !== null) await store.put("products", p.id, { ...p, stock: p.stock + it.qty });
-    }
+  if (rest.status === "cancelled" && o.status !== "cancelled" && o.source === "shop") {
+    await changeStock(store, o.items, 1);
   }
+  const before = o.status;
   Object.assign(o, rest, { updatedAt: now() });
   await store.put("orders", o.id, o);
+  await log({
+    kind: "order.updated",
+    actor: "owner",
+    summary: `${o.ref} ${before !== o.status ? `${before} → ${o.status}` : markPaidAmount !== undefined ? `payment recorded (${markPaidAmount})` : "updated"}`,
+    email: o.contact.email,
+    ref: o.ref,
+    amount: markPaidAmount,
+  });
   return o;
 }
 
@@ -417,6 +492,7 @@ export async function adminUpdateTicket(id: string, patch: { status?: TicketStat
   if (!t) throw new PublicError("not_found");
   Object.assign(t, patch, { updatedAt: now() });
   await store.put("tickets", t.id, t);
+  await log({ kind: "ticket.updated", actor: "owner", summary: `${t.ref} ${patch.status ?? "note updated"}`, email: t.email, ref: t.ref });
   return t;
 }
 
@@ -433,13 +509,62 @@ export async function adminDeleteService(id: string) {
 
 export async function adminSaveProduct(p: Product) {
   const store = await ensureSeeded();
-  const prd = { ...p, id: p.id || `prd-${newId(5)}` };
+  const prev = p.id ? await store.get<Product>("products", p.id) : null;
+  const t = now();
+  const media = (p.media ?? []).filter((m) => m.src);
+  const cover = media.find((m) => m.kind === "image")?.src ?? media[0]?.poster ?? p.image;
+  const prd: Product = {
+    ...p,
+    id: p.id || `prd-${newId(5)}`,
+    image: cover || "asset:hero-grillz",
+    media,
+    variants: (p.variants ?? []).map((v) => ({ ...v, id: v.id || `v-${newId(4)}` })),
+    createdAt: prev?.createdAt ?? t,
+    updatedAt: t,
+  };
   await store.put("products", prd.id, prd);
+  await log({ kind: "product.saved", actor: "owner", summary: `${prev ? "Updated" : "Created"} “${prd.name}”`, ref: prd.id });
   return prd;
 }
 
 export async function adminDeleteProduct(id: string) {
-  await (await ensureSeeded()).del("products", id);
+  const store = await ensureSeeded();
+  const p = await store.get<Product>("products", id);
+  await store.del("products", id);
+  await log({ kind: "product.deleted", actor: "owner", summary: `Deleted “${p?.name ?? id}”`, ref: id });
+}
+
+export async function adminAdjustStock(input: { productId: string; variantId?: string; mode: "set" | "add"; value: number; reason: string }) {
+  const store = await ensureSeeded();
+  const p = await store.get<Product>("products", input.productId);
+  if (!p) throw new PublicError("not_found");
+  const target = input.variantId ? p.variants?.find((v) => v.id === input.variantId) : p;
+  if (!target) throw new PublicError("not_found");
+  const before = target.stock;
+  const next = input.mode === "set" ? input.value : (before ?? 0) + input.value;
+  target.stock = Math.max(0, Math.round(next));
+  p.updatedAt = now();
+  await store.put("products", p.id, p);
+  const label = input.variantId ? `${p.name} (${(target as { name: string }).name})` : p.name;
+  await log({
+    kind: "inventory.adjusted",
+    actor: "owner",
+    summary: `${label}: ${before ?? "∞"} → ${target.stock}${input.reason ? ` — ${input.reason}` : ""}`,
+    ref: p.id,
+  });
+  return p;
+}
+
+/** Switch a product (or variant) between tracked stock and unlimited / made to order. */
+export async function adminSetTracking(productId: string, variantId: string | undefined, tracked: boolean) {
+  const store = await ensureSeeded();
+  const p = await store.get<Product>("products", productId);
+  if (!p) throw new PublicError("not_found");
+  const target = variantId ? p.variants?.find((v) => v.id === variantId) : p;
+  if (!target) throw new PublicError("not_found");
+  target.stock = tracked ? (target.stock ?? 0) : null;
+  await store.put("products", p.id, { ...p, updatedAt: now() });
+  return p;
 }
 
 export async function adminSavePricing(p: Pricing) {
@@ -448,4 +573,130 @@ export async function adminSavePricing(p: Pricing) {
 
 export async function adminSaveSettings(s: BusinessSettings) {
   await (await ensureSeeded()).put("config", "settings", s);
+  await log({ kind: "settings.saved", actor: "owner", summary: "Business settings updated" });
+}
+
+export async function adminSaveContent(c: SiteContent) {
+  await (await ensureSeeded()).put("config", "content", c);
+  await log({ kind: "content.saved", actor: "owner", summary: "Page content updated" });
+}
+
+export async function getDashboardLayout(): Promise<DashboardLayout> {
+  const saved = await (await ensureSeeded()).get<DashboardLayout>("config", "dashboard");
+  if (!saved) return structuredClone(DEFAULT_DASHBOARD);
+  const widgets = saved.widgets.filter((w) => DEFAULT_DASHBOARD.widgets.some((d) => d.id === w.id));
+  for (const d of DEFAULT_DASHBOARD.widgets) if (!widgets.some((w) => w.id === d.id)) widgets.push({ ...d, enabled: false });
+  return { range: saved.range ?? 30, widgets };
+}
+
+export async function adminSaveDashboard(l: DashboardLayout) {
+  await (await ensureSeeded()).put("config", "dashboard", l);
+}
+
+/* ---------------- media library ---------------- */
+
+export async function listMedia() {
+  const store = await ensureSeeded();
+  return (await store.list<MediaItem>("media")).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function adminAddMediaLink(input: { src: string; kind: "image" | "video"; alt: string; folder: string; poster?: string }) {
+  const store = await ensureSeeded();
+  const t = now();
+  const item: MediaItem = {
+    id: newId(12),
+    src: input.src,
+    kind: input.kind,
+    alt: input.alt,
+    poster: input.poster || undefined,
+    name: input.src.split("/").pop()?.split("?")[0]?.slice(0, 120) || "link",
+    type: input.kind === "video" ? "video/link" : "image/link",
+    size: 0,
+    folder: input.folder || "general",
+    createdAt: t,
+  };
+  await store.put("media", item.id, item);
+  await log({ kind: "media.uploaded", actor: "owner", summary: `Added link ${item.name}` });
+  return item;
+}
+
+export async function adminUpdateMedia(id: string, patch: { alt?: string; folder?: string; poster?: string }) {
+  const store = await ensureSeeded();
+  const m = await store.get<MediaItem>("media", id);
+  if (!m) throw new PublicError("not_found");
+  Object.assign(m, patch);
+  await store.put("media", id, m);
+  return m;
+}
+
+/* ---------------- customers ---------------- */
+
+export type CustomerSummary = {
+  id: string;
+  email: string;
+  name: string;
+  phone: string;
+  instagram: string;
+  address: string;
+  orders: number;
+  bookings: number;
+  tickets: number;
+  spent: number; // money actually collected
+  ordered: number; // value of non-cancelled orders
+  firstSeen: string;
+  lastSeen: string;
+  record: CustomerRecord | null;
+};
+
+export const customerId = (email: string) => email.trim().toLowerCase();
+
+export function buildCustomers(orders: Order[], bookings: Booking[], tickets: Ticket[], records: CustomerRecord[]) {
+  const map = new Map<string, CustomerSummary>();
+  const touch = (email: string, at: string, info: Partial<CustomerSummary>) => {
+    const id = customerId(email);
+    if (!id) return null;
+    let c = map.get(id);
+    if (!c) {
+      c = { id, email: email.trim(), name: "", phone: "", instagram: "", address: "", orders: 0, bookings: 0, tickets: 0, spent: 0, ordered: 0, firstSeen: at, lastSeen: at, record: null };
+      map.set(id, c);
+    }
+    if (at < c.firstSeen) c.firstSeen = at;
+    if (at >= c.lastSeen) {
+      c.lastSeen = at;
+      // Most recent details win.
+      for (const [k, v] of Object.entries(info)) if (v) (c as Record<string, unknown>)[k] = v;
+    } else {
+      for (const [k, v] of Object.entries(info)) if (v && !(c as Record<string, unknown>)[k]) (c as Record<string, unknown>)[k] = v;
+    }
+    return c;
+  };
+  for (const o of orders) {
+    const c = touch(o.contact.email, o.createdAt, { name: o.contact.name, phone: o.contact.phone, instagram: o.contact.instagram, address: o.contact.address });
+    if (!c) continue;
+    c.orders++;
+    c.spent += o.payment.paidAmount || 0;
+    if (o.status !== "cancelled") c.ordered += o.subtotal;
+  }
+  for (const b of bookings) {
+    const c = touch(b.email, b.createdAt, { name: b.name, phone: b.phone });
+    if (c) c.bookings++;
+  }
+  for (const t of tickets) {
+    const c = touch(t.email, t.createdAt, { name: t.name });
+    if (c) c.tickets++;
+  }
+  for (const r of records) {
+    const c = map.get(r.id);
+    if (c) c.record = r;
+  }
+  return [...map.values()].sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
+}
+
+export async function adminSaveCustomer(input: { email: string; tags: string[]; note: string; vip: boolean }) {
+  const store = await ensureSeeded();
+  const id = customerId(input.email);
+  const rec: CustomerRecord = { id, email: input.email.trim(), tags: [...new Set(input.tags.map((t) => t.trim()).filter(Boolean))], note: input.note, vip: input.vip, updatedAt: now() };
+  await store.put("customers", id, rec);
+  await log({ kind: "customer.updated", actor: "owner", summary: `Customer notes updated`, email: id });
+  return rec;
 }

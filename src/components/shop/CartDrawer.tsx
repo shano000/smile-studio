@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useI18n } from "@/lib/i18n";
 import { cartTotals, useCart, useCatalog } from "@/lib/shop/cart";
 import { imageSrc } from "@/lib/shop/images";
-import { localized, money } from "@/lib/shop/types";
+import { localized, money, productCover } from "@/lib/shop/types";
 
 export function CartDrawer() {
   const { t, lang } = useI18n();
@@ -52,25 +52,26 @@ export function CartDrawer() {
         ) : (
           <>
             <ul className="flex-1 divide-y divide-border overflow-y-auto px-6">
-              {totals.rows.map(({ line, product }) => (
-                <li key={product.id} className="flex gap-4 py-5">
-                  <img src={imageSrc(product.image)} alt="" className="size-20 shrink-0 rounded-xl object-cover" />
+              {totals.rows.map(({ key, line, product, variant, unitPrice }) => (
+                <li key={key} className="flex gap-4 py-5">
+                  <img src={imageSrc(productCover(product))} alt="" className="size-20 shrink-0 rounded-xl object-cover" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{localized(lang, product.name, product.nameI18n)}</p>
+                    {variant ? <p className="text-xs text-neutral-400">{variant.name}</p> : null}
                     <p className="mt-0.5 text-xs text-neutral-500">
-                      {product.kind === "made_to_order" ? `${t("common.from")} ${money(product.price)} · ${t("common.madeToOrder")}` : money(product.price)}
+                      {product.kind === "made_to_order" ? `${t("common.from")} ${money(unitPrice)} · ${t("common.madeToOrder")}` : money(unitPrice)}
                     </p>
                     <div className="mt-3 flex items-center gap-3">
                       <div className="flex items-center rounded-full border border-border">
-                        <button type="button" className="px-3 py-1" aria-label="−" onClick={() => setQty(product.id, line.qty - 1)} tabIndex={open ? 0 : -1}>
+                        <button type="button" className="px-3 py-1" aria-label="−" onClick={() => setQty(key, line.qty - 1)} tabIndex={open ? 0 : -1}>
                           −
                         </button>
                         <span className="w-6 text-center text-sm tabular-nums">{line.qty}</span>
-                        <button type="button" className="px-3 py-1" aria-label="+" onClick={() => setQty(product.id, line.qty + 1)} tabIndex={open ? 0 : -1}>
+                        <button type="button" className="px-3 py-1" aria-label="+" onClick={() => setQty(key, line.qty + 1)} tabIndex={open ? 0 : -1}>
                           +
                         </button>
                       </div>
-                      <button type="button" onClick={() => remove(product.id)} className="text-xs text-neutral-500 underline-offset-4 hover:text-foreground hover:underline" tabIndex={open ? 0 : -1}>
+                      <button type="button" onClick={() => remove(key)} className="text-xs text-neutral-500 underline-offset-4 hover:text-foreground hover:underline" tabIndex={open ? 0 : -1}>
                         {t("cart.remove")}
                       </button>
                     </div>

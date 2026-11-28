@@ -13,9 +13,16 @@ in its "Environment variables" settings. Never commit `.env`.
 | `WAYS_SESSION_SECRET` | Optional extra secret for the sign-in cookie. |
 
 In the dashboard you can:
+- **Overview**: a dashboard you arrange yourself (Customize): revenue chart, key numbers vs. the previous period, upcoming appointments, recent orders, low stock, top products, new customers, messages, activity
 - confirm, decline, reschedule and complete **bookings** (customers see your message on their booking link)
 - manage **orders**: status, mark paid, tracking number, and a message to the customer
-- add or edit **products** and **services**: prices, photos, 3D style, stock, hide/show, Spanish and Kreyòl names
+- **Customers**: everyone who ordered, booked or wrote in (matched by email) with their history, spend, VIP flag, tags and private notes; CSV export
+- **Products**: full listings: photo and video gallery, options such as sizes, metals or packs (each with its own price, stock and SKU), sale ("compare-at") price, highlights, specifications, long description, translations, Google title/description, draft or publish. Start from a template (grillz, kit, care product), manage shop categories, duplicate listings
+- **Inventory**: stock per product and option, quick +1/−1 or set with a reason, low-stock alerts, CSV export
+- **Content**: reorder, hide or edit the home page sections, add your own sections (image + text, text, photo/video, photo grid, product row, promo banner), manage the Gallery page, and put a photo or video banner on any page. Every text has Spanish and Kreyòl fields
+- **Media**: upload photos and videos (drag and drop, several at once). Large photos are resized automatically and videos get a poster frame. You can also see where each file is used
+- **Activity**: a log of every customer and owner action, filterable and exportable
+- **services**: prices, duration, hide/show, Spanish and Kreyòl names
 - set **custom studio pricing**: metal base, price per tooth, finish add-ons, mold kit fee
 - edit the **business details**: About us, contact, hours, booking times, deposit %, payment instructions, policies, FAQ, announcement bar
 - answer **support messages** by email
@@ -29,8 +36,15 @@ Without storage, the site refuses orders instead of losing them.
 **Recommended: Supabase (free tier).**
 1. Create a project at supabase.com.
 2. In the SQL editor, run `supabase/migrations/0001_ways_store.sql`.
-3. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (Project settings → API). The
+3. Run `supabase/migrations/0002_ways_media.sql` too. It creates the public `ways-media`
+   storage bucket for uploaded photos and videos (50 MB per file).
+4. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (Project settings → API). The
    service-role key stays on the server only.
+
+Uploads follow the same storage: Supabase Storage when Supabase is set, otherwise a
+`media/` folder next to `WAYS_DATA_FILE`. Accepted files are JPG, PNG, WebP, GIF and AVIF
+(up to 15 MB) and MP4, WebM and MOV (up to 50 MB). The type is checked from the file
+contents, and SVG is refused.
 
 **Single server alternative:** set `WAYS_DATA_FILE` to a writable path (default
 `./.data/ways-store.json`). This doesn't work on serverless hosts such as Cloudflare
