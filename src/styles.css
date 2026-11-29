@@ -59,11 +59,51 @@
   --input: rgba(255, 255, 255, 0.12);
   --ring: #d4af37;
   --chrome: #a1a1a1;
+  --tint: 255 255 255;
+  --stage: #0b0b0c;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 20px 50px -30px rgba(0, 0, 0, 0.8);
 }
 
 .dark {
   --background: #080808;
   --foreground: #f2f2f2;
+}
+
+/* Light mode: swap the tokens; the neutral scale is mirrored so existing grey text keeps its contrast. */
+.light {
+  --background: #f4f2ed;
+  --foreground: #151515;
+  --card: #ffffff;
+  --card-foreground: #151515;
+  --popover: #ffffff;
+  --popover-foreground: #151515;
+  --primary: #a67c12;
+  --primary-foreground: #0b0b0b;
+  --secondary: #e7e4dc;
+  --secondary-foreground: #151515;
+  --muted: #ebe8e1;
+  --muted-foreground: #5b5b60;
+  --accent: #a67c12;
+  --accent-foreground: #0b0b0b;
+  --border: rgba(0, 0, 0, 0.1);
+  --input: rgba(0, 0, 0, 0.16);
+  --ring: #a67c12;
+  --chrome: #6b6b6b;
+  --tint: 0 0 0;
+  --stage: #ebe9e3;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 18px 40px -28px rgba(60, 45, 10, 0.35);
+  --color-neutral-50: #0a0a0a;
+  --color-neutral-100: #161616;
+  --color-neutral-200: #242424;
+  --color-neutral-300: #383838;
+  --color-neutral-400: #4c4c4e;
+  --color-neutral-500: #646467;
+  --color-neutral-600: #86868a;
+  --color-neutral-700: #c6c6c9;
+  --color-neutral-800: #dcdcde;
+  --color-neutral-900: #ebebec;
+  --color-neutral-950: #f4f4f5;
+  --color-white: #000000;
 }
 
 @layer base {
@@ -102,6 +142,13 @@
     opacity: 0.35;
     mix-blend-mode: screen;
     animation: sparkle-twinkle 7s ease-in-out infinite;
+  }
+  .light body::before {
+    display: none;
+  }
+  select option {
+    background: var(--card);
+    color: var(--foreground);
   }
   ::selection {
     background: var(--accent);
@@ -204,6 +251,104 @@
   }
 }
 
+/* ---------- Sleek system (store, booking, support, admin) ---------- */
+
+@utility eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.35em;
+  color: var(--accent);
+}
+
+@utility surface {
+  border-radius: 1.25rem;
+  background: linear-gradient(180deg, rgb(var(--tint) / 0.035), rgb(var(--tint) / 0.01));
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+@utility btn-gold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #e6c45a, #c99a2b);
+  color: #0a0a0a;
+  padding: 0.95rem 1.75rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  box-shadow: 0 10px 30px -12px rgba(212, 175, 55, 0.65), 0 1px 0 rgba(255, 255, 255, 0.4) inset;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+  &:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.06);
+    box-shadow: 0 16px 36px -12px rgba(212, 175, 55, 0.75), 0 1px 0 rgba(255, 255, 255, 0.4) inset;
+  }
+  &:disabled {
+    opacity: 0.5;
+    transform: none;
+    cursor: not-allowed;
+  }
+}
+
+@utility btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background: rgb(var(--tint) / 0.02);
+  color: var(--foreground);
+  padding: 0.95rem 1.75rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+  &:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(212, 175, 55, 0.06);
+  }
+}
+
+@utility field {
+  width: 100%;
+  border-radius: 0.85rem;
+  border: 1px solid var(--input);
+  background: rgb(var(--tint) / 0.025);
+  padding: 0.8rem 1rem;
+  font-size: 0.9rem;
+  color: var(--foreground);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  &::placeholder {
+    color: #5f5f66;
+  }
+  &:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.15);
+  }
+}
+
+@utility chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.8rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .marquee-track,
   .gold-sweep,
@@ -211,4 +356,68 @@
   .sparkle-layer::after {
     animation: none !important;
   }
+}
+
+.light .field::placeholder {
+  color: #9a9aa0;
+}
+.light .surface {
+  background: linear-gradient(180deg, #ffffff, #fbfaf7);
+}
+
+/* ---------- 3D studio overlay ---------- */
+.studio-glass {
+  background: color-mix(in oklab, var(--background) 58%, transparent);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.55);
+}
+.studio-range {
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(var(--tint) / 0.18);
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.studio-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 25%, transparent);
+}
+.studio-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+/* Sections that stay dark in both themes (footer). */
+.force-dark {
+  --background: #080808;
+  --foreground: #f2f2f2;
+  --card: #0f0f0f;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.12);
+  --accent: #d4af37;
+  --accent-foreground: #080808;
+  --tint: 255 255 255;
+  --color-white: #ffffff;
+  --color-neutral-50: #fafafa;
+  --color-neutral-100: #f5f5f5;
+  --color-neutral-200: #e5e5e5;
+  --color-neutral-300: #d4d4d4;
+  --color-neutral-400: #a3a3a3;
+  --color-neutral-500: #737373;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #404040;
+  --color-neutral-800: #262626;
+  --color-neutral-900: #171717;
+  --color-neutral-950: #0a0a0a;
+  color-scheme: dark;
 }

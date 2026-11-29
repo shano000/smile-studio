@@ -11,6 +11,11 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { I18nProvider, detectLang } from "../lib/i18n";
+import { ThemeProvider, detectTheme } from "../lib/theme";
+import { fetchCatalog } from "../lib/shop/api";
+import { useCart } from "../lib/shop/cart";
+import { CartDrawer } from "../components/shop/CartDrawer";
 
 function NotFoundComponent() {
   return (
@@ -33,11 +38,11 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    reportLovableError(error as Error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
   return (
@@ -70,6 +75,9 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  beforeLoad: () => ({ lang: detectLang(), theme: detectTheme() }),
+  loader: async () => ({ catalog: await fetchCatalog() }),
+  staleTime: 30_000,
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -113,8 +121,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
+  const { lang, theme } = Route.useRouteContext();
   return (
-    <html lang="en" className="dark">
+    <html lang={lang} className={theme} style={{ colorScheme: theme }} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
@@ -127,11 +136,19 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
-  const { queryClient } = Route.useRouteContext();
+  const { queryClient, lang, theme } = Route.useRouteContext();
+  useEffect(() => {
+    void useCart.persist.rehydrate();
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Outlet />
+      <I18nProvider initial={lang}>
+        <ThemeProvider initial={theme}>
+          <Outlet />
+          <CartDrawer />
+        </ThemeProvider>
+      </I18nProvider>
     </QueryClientProvider>
   );
 }
