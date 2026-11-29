@@ -198,9 +198,9 @@ export const adminStatus = createServerFn({ method: "GET" }).handler(async () =>
 }));
 
 export const adminLogin = createServerFn({ method: "POST" })
-  .validator(z.object({ password: z.string().min(1).max(200) }))
+  .validator(z.object({ email: z.string().trim().email().max(254).optional(), password: z.string().min(1).max(200) }))
   .handler(async ({ data }) => {
-    const res = await auth.login(data.password);
+    const res = await auth.login(data.password, data.email);
     if (res.ok) await logActivity({ kind: "admin.login", actor: "owner", summary: "Owner signed in" });
     return res;
   });

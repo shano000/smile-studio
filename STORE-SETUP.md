@@ -9,6 +9,7 @@ in its "Environment variables" settings. Never commit `.env`.
 
 | Variable | What it does |
 | --- | --- |
+| `WAYS_ADMIN_EMAIL` | Owner email for `/admin`; when set, both email and password must match. |
 | `WAYS_ADMIN_PASSWORD` | Password for `/admin` (12+ characters). Required. |
 | `WAYS_SESSION_SECRET` | Optional extra secret for the sign-in cookie. |
 

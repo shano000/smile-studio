@@ -36,7 +36,7 @@ export function adminConfigured() {
 // Best-effort brute-force brake (per server instance).
 const attempts = new Map<string, { n: number; until: number }>();
 
-export async function login(password: string) {
+export async function login(password: string, email?: string) {
   const s = secret();
   if (!s) return { ok: false as const, error: "not_configured" };
   const ip = getRequestIP({ xForwardedFor: true }) ?? "unknown";
@@ -46,7 +46,9 @@ export async function login(password: string) {
 
   const expected = await hmac(s, "password-check");
   const given = await hmac(`${env("WAYS_SESSION_SECRET") ?? ""}::${password}`, "password-check");
-  if (!safeEqual(expected, given)) {
+  const ownerEmail = env("WAYS_ADMIN_EMAIL");
+  const emailMatches = !ownerEmail || email?.trim().toLowerCase() === ownerEmail.toLowerCase();
+  if (!safeEqual(expected, given) || !emailMatches) {
     const n = (a?.n ?? 0) + 1;
     attempts.set(ip, { n, until: n >= 5 ? now + 10 * 60_000 : 0 });
     return { ok: false as const, error: "invalid" };

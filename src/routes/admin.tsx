@@ -96,6 +96,7 @@ function SetupNeeded() {
 
 function Login() {
   const router = useRouter();
+  const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -105,10 +106,10 @@ function Login() {
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
-          const res = await adminLogin({ data: { password: pw } });
+          const res = await adminLogin({ data: { email, password: pw } });
           setBusy(false);
           if (res.ok) await router.invalidate();
-          else setErr(res.error === "locked" ? "Too many attempts. Try again in 10 minutes." : "That password isn't right.");
+          else setErr(res.error === "locked" ? "Too many attempts. Try again in 10 minutes." : "Email or password is incorrect.");
         }}
         className="surface mx-auto mt-24 max-w-sm space-y-5 p-8"
       >
@@ -116,7 +117,8 @@ function Login() {
           <p className="eyebrow">Owner dashboard</p>
           <h1 className="mt-3 font-display text-4xl">Sign in</h1>
         </div>
-        <input type="password" autoComplete="current-password" required className="field" placeholder="Owner password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        <input type="email" autoComplete="username" aria-label="Admin email" required className="field" placeholder="Admin email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input type="password" aria-label="Owner password" autoComplete="current-password" required className="field" placeholder="Owner password" value={pw} onChange={(e) => setPw(e.target.value)} />
         {err ? <p className="text-sm text-red-300">{err}</p> : null}
         <button className="btn-gold w-full" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
