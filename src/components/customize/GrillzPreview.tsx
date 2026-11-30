@@ -49,6 +49,8 @@ export function GrillzPreview() {
   const { pricing } = useCatalog();
   const [mounted, setMounted] = useState(false);
   const [full, setFull] = useState(false);
+  const [active, setActive] = useState(false);
+  const [touch, setTouch] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const toothName = useToothName();
 
@@ -68,9 +70,39 @@ export function GrillzPreview() {
   const setView = useStudio((s) => s.setView);
   const setStudio = useStudio((s) => s.set);
 
-  useEffect(() => setMounted(true), []);
   useEffect(() => {
-    const on = () => setFull(document.fullscreenElement === box.current);
+    setMounted(true);
+    setTouch(window.matchMedia("(pointer: coarse)").matches);
+  }, []);
+  // Lock the model again when it leaves view, on outside taps or Escape.
+  useEffect(() => {
+    if (!active) return;
+    const el = box.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => {
+      if (e && !e.isIntersecting && !document.fullscreenElement) setActive(false);
+    }, { threshold: 0.25 });
+    io.observe(el);
+    const outside = (e: PointerEvent) => {
+      if (!document.fullscreenElement && !el.contains(e.target as Node)) setActive(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.fullscreenElement) setActive(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      io.disconnect();
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [active]);
+  useEffect(() => {
+    const on = () => {
+      const f = document.fullscreenElement === box.current;
+      setFull(f);
+      if (f) setActive(true);
+    };
     document.addEventListener("fullscreenchange", on);
     return () => document.removeEventListener("fullscreenchange", on);
   }, []);
@@ -119,16 +151,36 @@ export function GrillzPreview() {
       className={`relative w-full overflow-hidden ring-1 ring-border ${full ? "h-screen rounded-none" : "aspect-[4/5] rounded-3xl sm:aspect-square md:aspect-auto md:h-full"}`}
       style={{ background: "var(--stage)" }}
     >
-      {mounted ? (
-        <Suspense fallback={<Loading label={t("common.loading")} />}>
-          <GrillzScene theme={theme} />
-        </Suspense>
-      ) : (
-        <Loading label={t("common.loading")} />
-      )}
+      <div className={`absolute inset-0 ${active ? "" : "pointer-events-none"}`} style={{ touchAction: active ? "none" : "pan-y" }}>
+        {mounted ? (
+          <Suspense fallback={<Loading label={t("common.loading")} />}>
+            <GrillzScene theme={theme} />
+          </Suspense>
+        ) : (
+          <Loading label={t("common.loading")} />
+        )}
+      </div>
+
+      {!active ? (
+        <div className="absolute inset-0 z-10 grid place-items-center bg-black/35 transition-opacity">
+          <div className="flex flex-col items-center gap-3 px-6 text-center">
+            <button
+              type="button"
+              onClick={() => setActive(true)}
+              className="studio-glass flex items-center gap-2.5 rounded-full px-6 py-3.5 text-xs font-bold uppercase tracking-[0.2em] text-accent ring-1 ring-accent/50 transition-transform hover:scale-105"
+            >
+              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+                <path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.5a6 6 0 0 1-5-2.7L4 15.5a1.5 1.5 0 0 1 2.4-1.8L9 16" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {t(touch ? "studio.activate.tap" : "studio.activate.click")}
+            </button>
+            <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/70">{t("studio.activate.hint")}</span>
+          </div>
+        </div>
+      ) : null}
 
       {/* overlay */}
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-2 p-2.5 sm:p-3.5">
+      <div className={`pointer-events-none absolute inset-0 flex flex-col justify-between gap-2 p-2.5 transition-opacity duration-300 sm:p-3.5 ${active ? "opacity-100" : "invisible opacity-0"}`}>
         {/* top bar */}
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex flex-col items-start gap-2">
@@ -188,6 +240,12 @@ export function GrillzPreview() {
             <IconButton label={t("studio.save")} onClick={saveImage}>
               <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
                 <path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </IconButton>
+            <IconButton label={t("studio.done")} onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); setActive(false); }}>
+              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+                <rect x="5" y="11" width="14" height="9" rx="2" />
+                <path d="M8 11V8a4 4 0 0 1 8 0v3" strokeLinecap="round" />
               </svg>
             </IconButton>
             <IconButton label={t("studio.fullscreen")} active={full} onClick={toggleFull}>
