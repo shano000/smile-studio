@@ -10,3 +10,6 @@
 <!-- LOVABLE:END -->
 
 - 3D studio preview stays locked (pointer-events off, touch-action pan-y) until the visitor taps "interact"; relocks on scroll-out/outside tap/Escape. Why: keeps page scrolling smooth on mobile and desktop.
+
+- Customer booking/order pages require a per-record HttpOnly access cookie (src/server/access.ts) set at creation, or the owner session. Why: record ids alone must not grant access.
+- Admin sessions carry a server-stored session id; logout deletes it. Why: copied cookies stop working after sign-out.

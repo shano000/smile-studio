@@ -61,7 +61,10 @@ export const submitBooking = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     try {
       const { website: _hp, ...input } = data;
-      return { ok: true as const, ...(await shop.createBooking(input)) };
+      const created = await shop.createBooking(input);
+      const access = await import("@/server/access");
+      await access.grantAccess("booking", created.id);
+      return { ok: true as const, ...created };
     } catch (e) {
       return fail(e);
     }
@@ -70,6 +73,7 @@ export const submitBooking = createServerFn({ method: "POST" })
 export const fetchBooking = createServerFn({ method: "GET" })
   .validator(z.object({ id }))
   .handler(async ({ data }) => {
+    if (!(await canSee("booking", data.id))) return null;
     const b = await shop.getBooking(data.id);
     return b ? shop.publicBooking(b) : null;
   });
@@ -78,13 +82,21 @@ export const cancelBooking = createServerFn({ method: "POST" })
   .validator(z.object({ id }))
   .handler(async ({ data }) => {
     try {
+      if (!(await canSee("booking", data.id))) throw new shop.PublicError("not_found");
       return { ok: true as const, booking: await shop.cancelBookingByCustomer(data.id) };
     } catch (e) {
       return fail(e);
     }
   });
 
+async function canSee(kind: "booking" | "order", recordId: string) {
+  const access = await import("@/server/access");
+  return (await access.hasAccess(kind, recordId)) || (await auth.isAdmin());
+}
+
 async function startPayment(order: Awaited<ReturnType<typeof shop.createShopOrder>>) {
+  const access = await import("@/server/access");
+  await access.grantAccess("order", order.id);
   if (order.payment.provider !== "stripe") return { orderId: order.id, checkoutUrl: null };
   const origin = new URL(getRequest().url).origin;
   const session = await payments.createCheckoutSession(order, origin);
@@ -142,6 +154,7 @@ export const checkoutCustom = createServerFn({ method: "POST" })
 export const fetchOrder = createServerFn({ method: "GET" })
   .validator(z.object({ id, sessionId: z.string().max(200).optional() }))
   .handler(async ({ data }) => {
+    if (!(await canSee("order", data.id))) return null;
     let order = await shop.getOrder(data.id);
     if (!order) return null;
     // Returning from Stripe: confirm with Stripe itself before showing "paid".
@@ -160,6 +173,7 @@ export const retryPayment = createServerFn({ method: "POST" })
   .validator(z.object({ id }))
   .handler(async ({ data }) => {
     try {
+      if (!(await canSee("order", data.id))) throw new shop.PublicError("not_payable");
       const order = await shop.getOrder(data.id);
       if (!order || order.status !== "awaiting_payment") throw new shop.PublicError("not_payable");
       if (!payments.stripeConfigured()) throw new shop.PublicError("payments_offline");
@@ -206,7 +220,7 @@ export const adminLogin = createServerFn({ method: "POST" })
   });
 
 export const adminLogout = createServerFn({ method: "POST" }).handler(async () => {
-  auth.logout();
+  await auth.logout();
   return { ok: true };
 });
 

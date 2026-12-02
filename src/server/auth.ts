@@ -3,7 +3,7 @@
 // Sessions are HMAC-signed, HttpOnly, SameSite=Strict cookies that expire after 12 hours.
 
 import { deleteCookie, getCookie, getRequest, getRequestIP, setCookie } from "@tanstack/react-start/server";
-import { env } from "./storage";
+import { env, getStore, newId } from "./storage";
 
 const COOKIE = "ways_admin";
 const TTL_SECONDS = 12 * 60 * 60;
@@ -56,24 +56,50 @@ export async function login(password: string, email?: string) {
   attempts.delete(ip);
 
   const exp = Math.floor(now / 1000) + TTL_SECONDS;
-  const value = `${exp}.${await hmac(s, `session:${exp}`)}`;
+  // Each sign-in gets a server-side session id so sign-out revokes copied cookies too.
+  const sid = newId();
+  const store = await getStore();
+  const sessions = await activeSessions();
+  for (const [k, e] of Object.entries(sessions)) if (e < now / 1000) delete sessions[k];
+  sessions[sid] = exp;
+  await store.put("config", SESSIONS_DOC, { sessions });
+  const value = `${exp}.${sid}.${await hmac(s, `session:${exp}:${sid}`)}`;
   const secure = new URL(getRequest().url).protocol === "https:";
   setCookie(COOKIE, value, { httpOnly: true, sameSite: "strict", secure, path: "/", maxAge: TTL_SECONDS });
   return { ok: true as const };
 }
 
-export function logout() {
+const SESSIONS_DOC = "admin-sessions";
+
+async function activeSessions(): Promise<Record<string, number>> {
+  const store = await getStore();
+  const doc = await store.get<{ sessions?: Record<string, number> }>("config", SESSIONS_DOC);
+  return { ...(doc?.sessions ?? {}) };
+}
+
+export async function logout() {
+  const raw = getCookie(COOKIE);
   deleteCookie(COOKIE, { path: "/" });
+  const sid = raw?.split(".")[1];
+  if (sid) {
+    const sessions = await activeSessions();
+    if (sid in sessions) {
+      delete sessions[sid];
+      await (await getStore()).put("config", SESSIONS_DOC, { sessions });
+    }
+  }
 }
 
 export async function isAdmin() {
   const s = secret();
   const raw = getCookie(COOKIE);
   if (!s || !raw) return false;
-  const [expStr, sig] = raw.split(".");
+  const [expStr, sid, sig] = raw.split(".");
   const exp = Number(expStr);
-  if (!exp || !sig || exp < Date.now() / 1000) return false;
-  return safeEqual(sig, await hmac(s, `session:${exp}`));
+  if (!exp || !sid || !sig || exp < Date.now() / 1000) return false;
+  if (!safeEqual(sig, await hmac(s, `session:${exp}:${sid}`))) return false;
+  const sessions = await activeSessions();
+  return (sessions[sid] ?? 0) === exp;
 }
 
 export async function requireAdmin() {
